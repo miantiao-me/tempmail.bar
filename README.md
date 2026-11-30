@@ -25,25 +25,13 @@ Create a 10-minute or 1-hour disposable [TempMail.Best](https://tempmail.best) i
 | Setting             | Default           | What it controls                                                                         |
 | ------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
 | **Language**        | Follow Metrix.Bar | Follow the app, English, or Simplified Chinese. Restart after changing the app language. |
-| **Mailbox session** | _Auto_            | Managed automatically in your OS Keychain (no manual input)                              |
 | **New mail alerts** | On                | Desktop notifications on new mail with detected codes in title                           |
 
-## Permissions & Limits
+## Privacy & Limits
 
-- **Network**: Only connects to `https://tempmail.best` ([Official Agent Skill](https://tempmail.best/skills/tempmail-best/SKILL.md) · [OpenAPI](https://tempmail.best/api/agent/v1/openapi)).
+- **Network**: Only connects to `https://tempmail.best`.
 - **Receive-only**: No sending, replies, forwarding, attachments, single-message deletion, or cross-device sync.
 - **Local storage**: Active mailbox credentials stay in your OS Keychain; message bodies remain in memory only.
-
-## Development
-
-```sh
-pnpm install
-pnpm check
-pnpm test
-pnpm build
-```
-
-The build writes the importable bundle to `dist/tempmail.bar`.
 
 ## License
 

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Create a temporary TempMail.Best inbox and copy verification codes in Metrix.Bar.",
+  "homepage": "https://github.com/miantiao-me/tempmail.bar",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
