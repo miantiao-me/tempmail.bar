@@ -1,57 +1,193 @@
-import { T, ago, h, Icon, t, when, type Child, type IconName, type VNode } from "./shared/kit.ts";
+import { T, ago, h, Icon, t, when, type IconName, type VNode } from "./shared/kit.ts";
+import { ICON_NAMES } from "./shared/icons.ts";
 import { copyText } from "./shared/service.ts";
-import { textPage, type Lifetime, type Message } from "./api.ts";
+import { textPage, type Message } from "./api.ts";
 import { model as m, type Phase } from "./state.ts";
-import {
-  brandMark,
-  MAIL_ACCENT,
-  MAIL_ACCENT_BORDER,
-  MAIL_ACCENT_MUTED,
-  MAIL_DESTRUCTIVE,
-  MAIL_WARNING,
-} from "./theme.ts";
+import { brandMark, mailTheme, notchTheme, NOTCH_INK } from "./theme.ts";
 
 const label = (zh: string, en: string) => t(m.lang, zh, en);
 const PAGE = 16_000;
+const sender = (item: Message) => item.from?.name || item.from?.address || "—";
+const subject = (item: Message) => item.subject || label("无主题", "No subject");
+const target = "shrink-0 cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10";
 
 function iconButton(
   name: IconName,
   onClick: () => void,
-  options: { tooltip?: string; disabled?: boolean } = {},
+  options: { tooltip: string; disabled?: boolean; color?: string },
 ): VNode {
-  const disabled = options.disabled ?? false;
+  const { tooltip, disabled = false, color = mailTheme().muted } = options;
   return h(
     "ButtonBase",
     {
-      width: 28,
-      height: 28,
+      width: 30,
+      height: 30,
       center: true,
-      radius: 7,
-      label: options.tooltip ?? name,
+      radius: 6,
+      label: tooltip,
       disabled,
-      tooltip: options.tooltip,
-      tw: `shrink-0 ${disabled ? "opacity-30" : "cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed focus-visible:bg-surfacePressed"}`,
+      tooltip,
+      tw: disabled ? "shrink-0" : target,
       ...(disabled ? {} : { onClick }),
     },
-    Icon(name, 14, "textMuted"),
+    Icon(name, 16, color),
+  );
+}
+
+function copyCode(code: string, source?: string, notch = false): VNode {
+  const c = notch ? notchTheme : mailTheme();
+  const action = label("复制验证码", "Copy code");
+  return h(
+    "ButtonBase",
+    {
+      key: "code-" + code,
+      label: action + " " + code,
+      tooltip: action,
+      background: c.wash,
+      height: notch ? 44 : 54,
+      radius: 6,
+      fillWidth: true,
+      tw: "flex-row items-center gap-3 px-3 min-w-0 shrink-0 cursor-pointer hover:opacity-85 active:opacity-70 focus-visible:opacity-80",
+      onClick: () => void copyText(code, m.lang),
+    },
+    T(code, {
+      font: "monospace",
+      fontSize: notch ? 18 : 22,
+      fontWeight: 600,
+      letterSpacing: 1.3,
+      textColor: c.code,
+      dragData: { text: code },
+      tw: "shrink-0",
+    }),
+    source
+      ? T(source, {
+          textColor: notch ? "#c7cbd7" : c.muted,
+          tooltip: source,
+          tw: "flex-1 min-w-0 truncate text-[11px]",
+        })
+      : h("Spacer"),
+    Icon("copy", 16, c.code),
   );
 }
 
 function durations(): VNode {
-  return h("Segmented", {
-    value: m.lifetime,
-    disabled: m.busy,
-    items: [
-      { label: label("10 分钟", "10 minutes"), value: "10m" },
-      { label: label("1 小时", "1 hour"), value: "1h" },
-    ],
-    onChange: (value: Lifetime) => {
-      if (!m.busy) {
-        m.lifetime = value;
+  const c = mailTheme();
+  const value = m.lifetime === "1h" ? 1 : 0;
+  const choices = [label("10 分钟", "10 minutes"), label("1 小时", "1 hour")];
+  return h(
+    "SegmentedBase",
+    {
+      key: "lifetime",
+      label: label("邮箱有效期", "Inbox lifetime"),
+      value,
+      disabled: m.busy,
+      onChange: (index: number) => {
+        if (m.busy) return;
+        m.lifetime = index === 1 ? "1h" : "10m";
         $metrix.invalidate();
-      }
+      },
     },
-  });
+    h(
+      "Part",
+      {
+        name: "track",
+        height: 34,
+        radius: 6,
+        padding: 3,
+        gap: 2,
+        background: c.sidebar,
+      },
+      choices.map((text, index) => {
+        const selected = index === value;
+        return h(
+          "Part",
+          {
+            name: "segment",
+            index,
+            label: text,
+            height: 28,
+            paddingX: 11,
+            radius: 4,
+            borderWidth: 1,
+            borderColor: selected ? c.line : "transparent",
+            background: selected ? c.paper : "transparent",
+            ...(!m.busy && {
+              cursor: "pointer",
+              hover: { background: selected ? c.paper : c.hover },
+              pressed: { background: c.selected },
+              focusVisible: { borderColor: c.accent },
+            }),
+          },
+          T(text, { fontSize: 12, fontWeight: 550, textColor: selected ? c.code : c.muted }),
+        );
+      }),
+    ),
+  );
+}
+
+function actionButton(
+  text: string,
+  onClick: () => void,
+  {
+    tone = "plain",
+    disabled = false,
+    width,
+    icon,
+    notch = false,
+  }: {
+    tone?: "plain" | "primary" | "danger";
+    disabled?: boolean;
+    width?: number;
+    icon?: IconName;
+    notch?: boolean;
+  } = {},
+): VNode {
+  const c = notch ? notchTheme : mailTheme();
+  const fill = tone === "primary" ? c.ink : tone === "danger" ? c.danger : c.paper;
+  const ink = tone === "plain" ? c.ink : c.paper;
+  return h(
+    "ButtonBase",
+    {
+      label: text,
+      disabled,
+      height: 34,
+      radius: 6,
+      gap: 6,
+      ...(width ? { width } : { paddingX: 13 }),
+      background: fill,
+      borderWidth: 1,
+      borderColor: tone === "plain" ? c.line : fill,
+      ...(!disabled && {
+        cursor: "pointer",
+        onClick,
+        hover: tone === "plain" ? { background: c.hover } : { opacity: 0.85 },
+        pressed: { opacity: 0.7 },
+        focusVisible: { borderColor: c.accent },
+      }),
+    },
+    icon && Icon(icon, 15, ink),
+    T(text, { textColor: ink, fontSize: 12.5, fontWeight: 550 }),
+  );
+}
+
+function createButton(replace: boolean): VNode {
+  if (m.phase === "preparing" || m.phase === "computing")
+    return actionButton(label("取消", "Cancel"), () => m.cancelCreate(), { width: 116 });
+  const text = replace ? label("换新邮箱", "New inbox") : label("创建邮箱", "Create inbox");
+  return actionButton(
+    text,
+    () => {
+      if (!replace) return void m.create();
+      m.confirm = "replace";
+      $metrix.invalidate();
+    },
+    {
+      tone: replace ? "plain" : "primary",
+      disabled: !m.active || m.busy || m.phase === "save-error",
+      width: 116,
+      icon: "plus",
+    },
+  );
 }
 
 export function clock(seconds: number): string {
@@ -74,474 +210,487 @@ function ttlRatio(): number {
   return Math.max(0, Math.min(1, m.remaining / total));
 }
 
-function ttlColor(ratio: number): string {
-  if (ratio < 0.15) return MAIL_DESTRUCTIVE;
-  if (ratio < 0.3) return MAIL_WARNING;
-  return MAIL_ACCENT;
-}
-
-function status(): { text: string; colorClass: string } {
-  const stage = STAGES[m.phase];
-  if (stage) return { text: label(...stage), colorClass: `text-[${MAIL_ACCENT}]` };
-  if (m.error) return { text: m.error, colorClass: `text-[${MAIL_WARNING}]` };
-  if (m.phase === "expired")
-    return { text: label("邮箱已到期", "Inbox expired"), colorClass: `text-[${MAIL_WARNING}]` };
-  if (!m.session)
-    return {
-      text: label("限时邮箱 · 只收件", "Temporary · receive only"),
-      colorClass: "text-textMuted",
-    };
-  const ratio = ttlRatio();
-  const colorClass =
-    ratio < 0.15
-      ? `text-[${MAIL_DESTRUCTIVE}]`
-      : ratio < 0.3
-        ? `text-[${MAIL_WARNING}]`
-        : "text-textMuted";
-  return {
-    text: `${label(`剩 ${clock(m.remaining)}`, `${clock(m.remaining)} left`)}${m.unread ? label(` · ${m.unread} 封未读`, ` · ${m.unread} unread`) : ""}`,
-    colorClass,
-  };
+function ttlColor(ratio: number, c = mailTheme()): string {
+  return ratio < 0.15 ? c.danger : ratio < 0.3 ? c.warning : c.accent;
 }
 
 function topHeader(): VNode {
-  const st = status();
+  const c = mailTheme();
+  const stage = STAGES[m.phase];
+  const status = stage ? label(...stage) : m.error;
+  const ratio = ttlRatio();
+  const more = label("更多操作", "More actions");
   return h(
     "Row",
-    { tw: "items-center gap-2.5 px-4 pt-3 pb-2.5 shrink-0" },
-    brandMark(28),
-    h(
-      "Column",
-      { tw: "flex-1 min-w-0 gap-0.5" },
-      T("TempMail.Best", { tw: "text-[14.5px] font-semibold leading-tight truncate text-text" }),
-      T(st.text, { tw: `text-[11.5px] tabular-nums truncate ${st.colorClass}` }),
-    ),
-    iconButton("refresh", () => void m.refresh(), {
-      tooltip: label("刷新收件箱", "Refresh inbox"),
-      disabled: !m.session || m.loading || m.busy,
-    }),
-    iconButton(
-      "trash",
-      () => {
-        m.confirm = "delete";
-        $metrix.invalidate();
-      },
-      { tooltip: label("删除邮箱", "Delete inbox"), disabled: !m.session || m.busy || !m.active },
-    ),
-    iconButton("external", () => $metrix.openURL("https://tempmail.best"), {
-      tooltip: label("打开官网", "Open website"),
-    }),
-  );
-}
-
-// Signature Disposable Address Capsule matching tempmail.best/DESIGN.md.
-function capsule(): VNode {
-  const session = m.session!;
-  const ratio = ttlRatio();
-  const barColor = ttlColor(ratio);
-  const found = m.latestCode();
-  const copyLabel = label("复制邮箱地址", "Copy email address");
-  return h(
-    "Column",
-    { tw: "px-4 pb-3 gap-2.5 shrink-0" },
+    { height: 50, background: c.sidebar, tw: "items-center gap-2 px-4 shrink-0" },
+    brandMark(21),
+    T("TempMail.Best", { textColor: c.ink, tw: "text-[13px] font-semibold shrink-0" }),
+    status
+      ? T(status, {
+          tooltip: status,
+          textColor: stage ? c.code : c.warning,
+          tw: "flex-1 min-w-0 truncate text-end text-[12px]",
+        })
+      : h("Spacer"),
+    !status &&
+      m.session &&
+      T(clock(m.remaining), {
+        font: "monospace",
+        fontSize: 13,
+        fontWeight: 550,
+        textColor: ratio < 0.3 ? ttlColor(ratio) : c.ink,
+        tw: "shrink-0",
+      }),
+    !status &&
+      m.session &&
+      T(label("后过期", "left"), { textColor: c.muted, tw: "shrink-0 text-[11px]" }),
+    m.session &&
+      iconButton("refresh", () => void m.refresh(), {
+        tooltip: label("刷新收件箱", "Refresh inbox"),
+        disabled: m.loading || m.busy || m.phase === "save-error",
+      }),
     h(
       "ButtonBase",
       {
-        label: copyLabel,
-        tooltip: copyLabel,
-        radius: 10,
-        tw: "flex-row items-center gap-3 px-3.5 py-2 w-full min-w-0 rounded-xl bg-surface border border-border cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed",
-        onClick: () => void copyText(session.email, m.lang),
-      },
-      T(session.email, {
-        tw: "flex-1 min-w-0 font-mono text-[14.5px] font-medium truncate text-text",
-        tooltip: session.email,
-      }),
-      h(
-        "Box",
-        {
-          width: 28,
-          height: 28,
-          radius: 7,
-          background: MAIL_ACCENT,
-          center: true,
-          tw: "shrink-0",
-        },
-        Icon("copy", 14, "#ffffff"),
-      ),
-    ),
-    h(
-      "Box",
-      { height: 4, radius: 2, background: "border", fillWidth: true },
-      h("Box", {
-        absolute: true,
-        top: 0,
-        left: 0,
-        height: 4,
-        radius: 2,
-        widthPercent: Math.max(0, Math.min(100, ratio * 100)),
-        background: barColor,
-      }),
-    ),
-    found
-      ? h(
-          "Row",
+        key: "actions",
+        width: 30,
+        height: 30,
+        center: true,
+        radius: 6,
+        label: more,
+        tooltip: more,
+        tw: target,
+        popoverMenuButton: [
           {
-            background: MAIL_ACCENT_MUTED,
-            borderWidth: 1,
-            borderColor: MAIL_ACCENT_BORDER,
-            radius: 10,
-            tw: "items-center gap-3 px-3.5 py-2 min-w-0",
+            label: label("打开官网", "Open website"),
+            icon: ICON_NAMES.external,
+            onClick: () => $metrix.openURL("https://tempmail.best"),
           },
-          Icon("key", 14, MAIL_ACCENT),
-          T(found.code, {
-            tw: `font-mono text-[20px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]`,
-          }),
-          T(
-            `${found.message.from?.name || found.message.from?.address || "—"} · ${ago(Date.parse(found.message.date), m.lang)}`,
-            { tw: "flex-1 min-w-0 text-[11px] truncate text-textMuted" },
-          ),
-          h(
-            "ButtonBase",
-            {
-              label: `${label("复制验证码", "Copy code")} ${found.code}`,
-              background: MAIL_ACCENT,
-              radius: 7,
-              tw: "px-3 py-1.5 shrink-0 cursor-pointer",
-              onClick: () => void copyText(found.code, m.lang),
-            },
-            T(label("复制", "Copy"), {
-              tw: "text-[11.5px] font-semibold text-[#ffffff]",
-            }),
-          ),
-        )
-      : null,
+          ...(m.session
+            ? [
+                {
+                  label: label("删除邮箱", "Delete inbox"),
+                  icon: ICON_NAMES.trash,
+                  danger: true,
+                  disabled: m.busy || !m.active,
+                  onClick: () => {
+                    m.confirm = "delete";
+                    $metrix.invalidate();
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+      Icon("more", 16, c.ink),
+    ),
   );
 }
 
-function messageRow(message: Message): VNode {
+function address(): VNode {
+  const c = mailTheme();
+  const email = m.session!.email;
+  const copyLabel = label("复制邮箱地址", "Copy email address");
+  return h(
+    "ButtonBase",
+    {
+      label: copyLabel,
+      tooltip: copyLabel + " · " + email,
+      height: 30,
+      radius: 6,
+      tw: "flex-row items-center gap-2 min-w-0 " + target,
+      onClick: () => void copyText(email, m.lang),
+    },
+    T(email, {
+      textColor: c.muted,
+      dragData: { text: email },
+      truncateMiddle: true,
+      tw: "min-w-0 truncate text-[12.5px] shrink",
+    }),
+    Icon("copy", 15, c.accent),
+  );
+}
+
+function messageRow(message: Message, selected: boolean): VNode {
+  const c = mailTheme();
   const unread = !m.readIds.has(message.id);
-  const selected = m.selectedId === message.id;
   return h(
     "ButtonBase",
     {
       key: message.id,
-      label: message.subject || label("无主题", "No subject"),
-      fontWeight: 400,
-      tw: `flex-row items-center gap-3 px-4 py-2.5 min-w-0 cursor-pointer ${selected ? "bg-surfacePressed" : "hover:bg-surfaceHover active:bg-surfacePressed"}`,
+      label: subject(message),
+      tooltip: sender(message) + " · " + subject(message),
+      height: 61,
+      radius: 6,
+      fillWidth: true,
+      background: selected ? c.selected : "transparent",
+      hover: { background: selected ? c.selected : c.hover },
+      pressed: { background: c.selected },
+      focusVisible: { background: c.wash, borderColor: c.accent },
+      borderWidth: 1,
+      borderColor: "transparent",
+      tw: "flex-row items-start gap-2 px-2 py-2.5 min-w-0 shrink-0 cursor-pointer",
       onClick: () => void m.readMessage(message.id),
     },
+    h("Box", {
+      width: 6,
+      height: 6,
+      radius: 3,
+      background: unread ? c.accent : "transparent",
+      tw: "mt-1.5 shrink-0",
+    }),
     h(
       "Column",
-      { tw: "flex-1 min-w-0 gap-0.5" },
+      { tw: "flex-1 min-w-0 gap-1" },
       h(
         "Row",
-        { tw: "items-center gap-1.5" },
-        unread
-          ? h("Box", { width: 6, height: 6, radius: 3, background: MAIL_ACCENT, tw: "shrink-0" })
-          : null,
-        T(message.from?.name || message.from?.address || "—", {
-          tw: "flex-1 text-[11px] truncate text-textMuted",
+        { tw: "items-center gap-1 min-w-0" },
+        T(sender(message), {
+          textColor: c.ink,
+          fontWeight: unread ? 600 : 450,
+          tw: "flex-1 min-w-0 text-[13px] truncate",
         }),
         T(ago(Date.parse(message.date), m.lang), {
-          tw: "text-[11px] shrink-0 text-textMuted",
+          textColor: c.muted,
+          tw: "text-[10.5px] shrink-0 tabular-nums",
         }),
       ),
-      T(message.subject || label("无主题", "No subject"), {
-        tw: `text-[12.5px] truncate text-text ${unread ? "font-semibold" : "font-medium"}`,
-      }),
-      T(message.preview, { tw: "text-[11px] line-clamp-2 text-textMuted" }),
+      T(subject(message), { textColor: c.muted, tw: "text-[12px] truncate" }),
     ),
   );
 }
 
 function formatDate(raw: string): string {
   const ts = Date.parse(raw);
-  return Number.isFinite(ts) ? when(ts, m.lang) : raw;
+  return Number.isFinite(ts) ? when(ts, m.lang) : "—";
 }
 
-function reader(): VNode {
-  if (!m.detail)
-    return h(
-      "Column",
-      { tw: "flex-1 items-center justify-center" },
-      T(
-        m.detailError ||
-          (m.detailLoading
-            ? label("读取中…", "Loading…")
-            : label("选择邮件查看正文", "Select a message")),
-        { tw: `text-[12px] ${m.detailError ? `text-[${MAIL_WARNING}]` : "text-textMuted"}` },
-      ),
-    );
+function pageControls(): VNode | null {
   const pages = Math.ceil(m.body.length / PAGE);
+  if (pages <= 1) return null;
+  const page = (step: number) => {
+    m.bodyPage = Math.max(0, Math.min(pages - 1, m.bodyPage + step));
+    $metrix.invalidate();
+  };
   return h(
-    "Column",
-    { tw: "flex-1 min-w-0 min-h-0 gap-2.5 px-4 pt-3" },
-    h(
-      "Row",
-      { tw: "items-start gap-2 shrink-0" },
-      h(
-        "Column",
-        { tw: "flex-1 min-w-0 gap-0.5" },
-        T(m.detail.subject || label("无主题", "No subject"), {
-          tw: "text-[15px] font-semibold leading-snug text-text",
-        }),
-        T(
-          `${m.detail.from?.address || m.detail.from?.name || "—"} · ${formatDate(m.detail.date)}`,
-          {
-            tw: "text-[11px] truncate text-textMuted",
-          },
-        ),
-      ),
-      iconButton("copy", () => void copyText(m.body, m.lang), {
-        tooltip: label("复制正文", "Copy message"),
-      }),
-    ),
-    m.candidateCodes.length
-      ? h(
-          "Row",
-          { tw: "gap-2 shrink-0" },
-          ...m.candidateCodes.map((code) =>
-            h(
-              "ButtonBase",
-              {
-                key: code,
-                label: `${label("复制验证码", "Copy code")} ${code}`,
-                background: MAIL_ACCENT_MUTED,
-                borderWidth: 1,
-                borderColor: MAIL_ACCENT_BORDER,
-                radius: 7,
-                tw: "px-2.5 py-1 shrink-0 cursor-pointer",
-                onClick: () => void copyText(code, m.lang),
-              },
-              T(code, { tw: `font-mono text-[12px] font-semibold text-[${MAIL_ACCENT}]` }),
-            ),
-          ),
-        )
-      : null,
-    m.detailError ? T(m.detailError, { tw: `text-[11px] shrink-0 text-[${MAIL_WARNING}]` }) : null,
-    h(
-      "Scroll",
-      { tw: "flex-1 min-h-0" },
-      T(textPage(m.body, m.bodyPage) || label("空正文", "Empty message"), {
-        wrap: true,
-        tw: "text-[13px] leading-relaxed text-text",
-      }),
-    ),
-    pages > 1
-      ? h(
-          "Row",
-          { tw: "items-center gap-2 pb-2.5 shrink-0" },
-          iconButton(
-            "prev",
-            () => {
-              m.bodyPage--;
-              $metrix.invalidate();
-            },
-            { tooltip: label("上一页", "Previous page"), disabled: m.bodyPage === 0 },
-          ),
-          T(`${m.bodyPage + 1} / ${pages}`, {
-            tw: "flex-1 text-center text-[11px] text-textMuted",
-          }),
-          iconButton(
-            "next",
-            () => {
-              m.bodyPage++;
-              $metrix.invalidate();
-            },
-            {
-              tooltip: label("下一页", "Next page"),
-              disabled: (m.bodyPage + 1) * PAGE >= m.body.length,
-            },
-          ),
-        )
-      : null,
+    "Row",
+    { tw: "items-center gap-2 shrink-0" },
+    iconButton("prev", () => page(-1), {
+      tooltip: label("上一页", "Previous page"),
+      disabled: m.bodyPage === 0,
+    }),
+    T(`${m.bodyPage + 1} / ${pages}`, {
+      font: "monospace",
+      textColor: mailTheme().muted,
+      tw: "flex-1 text-center text-[11px]",
+    }),
+    iconButton("next", () => page(1), {
+      tooltip: label("下一页", "Next page"),
+      disabled: m.bodyPage + 1 >= pages,
+    }),
   );
 }
 
-function inbox(narrow: boolean): VNode {
+function reader(item: Message | undefined, found: ReturnType<typeof m.latestCode>): VNode {
+  const c = mailTheme();
+  const pinnedHere = found && item?.id === found.message.id;
+  const otherCodes = m.candidateCodes.filter((code) => code !== found?.code);
+  const summary = item && !m.detail;
+  const readLabel = m.detailError ? label("重试", "Retry") : label("阅读邮件", "Read message");
+  const from = item ? sender(item) : "";
+  return h(
+    "Column",
+    { tw: "flex-1 min-w-0 min-h-0 gap-3 px-5 py-4" },
+    address(),
+    found &&
+      !pinnedHere &&
+      copyCode(found.code, label("最新 · ", "Latest · ") + sender(found.message)),
+    item &&
+      h(
+        "Column",
+        { tw: "shrink-0 min-w-0 gap-1" },
+        T(subject(item), {
+          textColor: c.ink,
+          tooltip: subject(item),
+          fontSize: 21,
+          fontWeight: 650,
+          letterSpacing: -0.45,
+          lineHeight: 1.24,
+          wrap: true,
+          maxLines: 2,
+          ellipsis: "…",
+        }),
+        h(
+          "Row",
+          { height: 30, tw: "items-center gap-2 min-w-0" },
+          T(from, {
+            textColor: c.muted,
+            tooltip: item.from?.address || from,
+            tw: "min-w-0 text-[11.5px] truncate shrink",
+          }),
+          T("·  " + formatDate(item.date), {
+            textColor: c.muted,
+            tw: "shrink-0 text-[11.5px] tabular-nums",
+          }),
+          h("Spacer"),
+          m.detail &&
+            iconButton("copy", () => void copyText(m.body, m.lang), {
+              tooltip: label("复制正文", "Copy message"),
+            }),
+        ),
+      ),
+    pinnedHere && copyCode(found.code),
+    h(
+      "Scroll",
+      { key: (item?.id || "empty") + "-" + m.bodyPage, tw: "flex-1 min-h-0 min-w-0" },
+      h(
+        "Column",
+        { tw: "gap-2 min-w-0" },
+        ...otherCodes.map((code) => copyCode(code)),
+        !!m.detailError && T(m.detailError, { textColor: c.warning, tw: "text-[12px]" }),
+        m.detail &&
+          T(textPage(m.body, m.bodyPage) || label("空正文", "Empty message"), {
+            wrap: true,
+            selectable: true,
+            textColor: c.ink,
+            tw: "text-[13.5px] leading-relaxed",
+          }),
+        summary &&
+          !!item.preview &&
+          T(item.preview, { wrap: true, textColor: c.ink, tw: "text-[13.5px] leading-relaxed" }),
+        summary &&
+          !m.detailLoading &&
+          h(
+            "ButtonBase",
+            {
+              radius: 6,
+              label: readLabel,
+              tw: "self-start py-1.5 " + target,
+              onClick: () => void m.readMessage(item.id),
+            },
+            T(readLabel, {
+              textColor: c.code,
+              tw: "text-[12px] font-medium",
+            }),
+          ),
+        m.detailLoading &&
+          T(label("读取中…", "Loading…"), { textColor: c.muted, tw: "text-[12px]" }),
+        !item &&
+          T(label("收到邮件后，正文会显示在这里。", "Incoming messages will appear here."), {
+            textColor: c.muted,
+            tw: "text-[13px] leading-relaxed",
+          }),
+      ),
+    ),
+    pageControls(),
+  );
+}
+
+function inbox(width: number): VNode {
+  const c = mailTheme();
+  const found = m.latestCode();
+  const item =
+    m.detail ??
+    m.messages.find((entry) => entry.id === m.selectedId) ??
+    found?.message ??
+    m.messages[0];
   return h(
     "Row",
     { tw: "flex-1 min-h-0 items-stretch" },
     h(
       "Column",
-      { width: narrow ? 220 : 260, tw: "min-h-0 shrink-0 bg-surface" },
+      {
+        width: width < 540 ? 165 : width < 650 ? 190 : 220,
+        background: c.sidebar,
+        tw: "min-h-0 shrink-0 pt-3",
+      },
+      h(
+        "Row",
+        { height: 38, tw: "items-center px-4 shrink-0" },
+        T(label("收件箱", "Inbox"), { textColor: c.ink, tw: "font-semibold text-[13px]" }),
+        h("Spacer"),
+        T(label(`${m.unread} 封未读`, `${m.unread} unread`), {
+          textColor: c.muted,
+          tw: "tabular-nums text-[11px]",
+        }),
+      ),
       h(
         "Scroll",
         { tw: "flex-1 min-h-0" },
         h(
           "Column",
-          { tw: "pb-2" },
-          ...(m.messages.length
-            ? m.messages.map(messageRow)
-            : [
-                T(
-                  m.loading
-                    ? label("读取中…", "Loading…")
-                    : label(
-                        "等待来信，收到后会自动出现",
-                        "Waiting for mail; it appears here automatically",
-                      ),
-                  {
-                    tw: "px-4 py-10 text-[12px] text-center text-textMuted",
-                  },
-                ),
-              ]),
+          { tw: "px-1.5 pb-2" },
+          m.messages.length
+            ? m.messages.map((message) => messageRow(message, message.id === item?.id))
+            : T(m.loading ? label("读取中…", "Loading…") : label("暂无邮件", "No messages"), {
+                textColor: c.muted,
+                tw: "px-2.5 py-3 text-[12px]",
+              }),
         ),
       ),
     ),
-    h("Box", { tw: "w-px shrink-0 bg-border" }),
-    reader(),
+    h("Box", { width: 1, background: c.line, tw: "shrink-0" }),
+    reader(item, found),
   );
 }
 
 function empty(): VNode {
-  const stage = STAGES[m.phase];
-  const createDisabled = !m.active || m.busy;
-  const createLabel = label("创建邮箱", "Create inbox");
+  const c = mailTheme();
   return h(
     "Column",
     { tw: "flex-1 min-h-0 items-center justify-center gap-5 px-8 pb-6" },
     h(
       "Column",
       { tw: "items-center justify-center gap-2.5" },
-      brandMark(40),
+      Icon("mail", 32, c.accent),
       T(
         m.phase === "expired"
           ? label("邮箱已到期", "Inbox expired")
           : label("需要一个临时邮箱？", "Need a throwaway address?"),
-        { tw: "text-[15px] font-semibold text-center text-text" },
+        { textColor: c.ink, tw: "text-[21px] font-semibold text-center" },
       ),
       T(
         label(
-          "地址在有效期内只收件，验证码会显示在最上方，到期后自动停止。",
-          "The address only receives mail; codes appear at the top. It stops when it expires.",
+          "限时收件，到期自动停止。验证码可一键复制。",
+          "Receive mail and copy codes until the address expires.",
         ),
-        { tw: "text-[12px] text-center leading-snug text-textMuted" },
+        { textColor: c.muted, tw: "text-[13px] text-center leading-relaxed" },
       ),
     ),
+    h("Row", { tw: "items-center gap-3" }, durations(), createButton(false)),
     h(
-      "Row",
-      { tw: "items-center gap-3" },
-      durations(),
-      stage
-        ? ["preparing", "computing"].includes(m.phase)
-          ? h("Button", { text: label("取消", "Cancel"), onClick: () => m.cancelCreate() })
-          : null
-        : h(
-            "ButtonBase",
-            {
-              label: createLabel,
-              background: "text",
-              radius: 8,
-              disabled: createDisabled,
-              tw: `px-4 py-2 shrink-0 ${createDisabled ? "opacity-40" : "cursor-pointer"}`,
-              ...(createDisabled ? {} : { onClick: () => void m.create() }),
-            },
-            T(createLabel, { tw: "text-[12.5px] font-semibold text-background" }),
-          ),
+      "Box",
+      {
+        width: 240,
+        height: 4,
+        radius: 2,
+        background: m.phase === "computing" ? c.line : "transparent",
+      },
+      m.phase === "computing" &&
+        h("Box", {
+          height: 4,
+          radius: 2,
+          widthPercent: Math.max(0, Math.min(100, m.progress * 100)),
+          background: c.accent,
+        }),
     ),
-    m.phase === "computing"
-      ? h(
-          "Box",
-          { width: 240, height: 4, radius: 2, background: "border" },
-          h("Box", {
-            absolute: true,
-            top: 0,
-            left: 0,
-            height: 4,
-            radius: 2,
-            widthPercent: Math.max(0, Math.min(100, m.progress * 100)),
-            background: MAIL_ACCENT,
-          }),
-        )
-      : null,
   );
 }
 
-export function view(width = 720): VNode {
-  const content: Child[] = [
-    topHeader(),
-    m.phase === "save-error"
-      ? h(
-          "Row",
-          { tw: "px-4 pb-2" },
-          h("Button", {
-            text: label("重试保存会话", "Retry saving session"),
-            onClick: () => void m.retrySave(),
-          }),
-        )
-      : null,
-    ...(m.session
-      ? [
-          capsule(),
-          h("Box", { tw: "w-full h-px bg-border shrink-0" }),
-          inbox(width < 650),
-          h("Box", { tw: "w-full h-px bg-border shrink-0" }),
-          h(
-            "Row",
-            { tw: "items-center gap-3 px-4 py-2 shrink-0 bg-surface" },
-            durations(),
-            h("Spacer"),
-            h("Button", {
-              text: label("换新邮箱", "New inbox"),
-              disabled: m.busy || m.phase === "save-error" || !m.active,
-              onClick: () => {
-                m.confirm = "replace";
-                $metrix.invalidate();
-              },
-            }),
-          ),
-        ]
-      : [h("Box", { tw: "w-full h-px bg-border shrink-0" }), empty()]),
-    h("AlertDialog", {
-      open: Boolean(m.confirm),
-      title:
-        m.confirm === "replace"
-          ? label("换新邮箱？", "Replace inbox?")
-          : label("删除当前邮箱？", "Delete inbox?"),
-      message: label(
-        "当前地址与邮件将无法继续使用。",
-        "The current address and messages will no longer be available.",
-      ),
-      buttons: [
-        label("取消", "Cancel"),
-        m.confirm === "replace" ? label("换新", "Replace") : label("删除", "Delete"),
-      ],
-      onAction: (index: number) => {
-        if (index === 1) void m.confirmAction();
-        else {
-          m.confirm = "";
-          $metrix.invalidate();
-        }
-      },
-      onDismiss: () => {
-        m.confirm = "";
-        $metrix.invalidate();
-      },
-    }),
-  ];
-
+function confirmation(): VNode {
+  const c = mailTheme();
+  const replace = m.confirm === "replace";
+  const title = replace
+    ? label("换新邮箱？", "Replace inbox?")
+    : label("删除当前邮箱？", "Delete inbox?");
+  const cancel = () => {
+    m.confirm = "";
+    $metrix.invalidate();
+  };
   return h(
-    "Column",
+    "DialogBase",
     {
-      preferredWidth: 720,
-      preferredHeight: 560,
-      safeArea: true,
-      tw: "size-full min-w-0 min-h-0 bg-background text-text",
+      key: m.confirm,
+      open: true,
+      onOpenChange: (open: boolean) => {
+        if (!open) cancel();
+      },
     },
-    ...content,
+    h("Part", { name: "backdrop", background: "#00000066" }),
+    h(
+      "Part",
+      {
+        name: "panel",
+        role: "alertDialog",
+        label: title,
+        width: 336,
+        padding: 20,
+        gap: 10,
+        radius: 8,
+        background: c.paper,
+        borderWidth: 1,
+        borderColor: c.line,
+      },
+      T(title, { fontSize: 17, fontWeight: 600, textColor: c.ink }),
+      T(
+        label(
+          "当前地址与邮件将无法继续使用。",
+          "The current address and messages will no longer be available.",
+        ),
+        { fontSize: 13, textColor: c.muted, wrap: true, lineHeight: 1.4 },
+      ),
+      h(
+        "Row",
+        { tw: "pt-2 gap-2 items-center" },
+        h("Spacer"),
+        actionButton(label("取消", "Cancel"), cancel),
+        actionButton(
+          replace ? label("换新邮箱", "Replace inbox") : label("删除邮箱", "Delete inbox"),
+          () => void m.confirmAction(),
+          { tone: "danger", icon: replace ? "refresh" : "trash" },
+        ),
+      ),
+    ),
   );
 }
 
+export function view(width = 600): VNode {
+  const c = mailTheme();
+  const ratio = ttlRatio();
+  return h(
+    "Themed",
+    {
+      theme: c.theme,
+      preferredWidth: 600,
+      preferredHeight: 470,
+
+      background: c.paper,
+      tw: "size-full min-w-0 min-h-0",
+    },
+    h(
+      "Column",
+      { safeArea: true, tw: "size-full min-w-0 min-h-0" },
+      topHeader(),
+      h(
+        "Box",
+        { height: m.session ? 2 : 1, background: c.line, fillWidth: true, shrink: 0 },
+        m.session &&
+          h("Box", { height: 2, widthPercent: ratio * 100, background: ttlColor(ratio) }),
+      ),
+      m.phase === "save-error" &&
+        h(
+          "Row",
+          { tw: "px-4 py-2 shrink-0" },
+          actionButton(label("重试保存会话", "Retry saving session"), () => void m.retrySave(), {
+            icon: "refresh",
+          }),
+        ),
+      m.session ? inbox(width) : empty(),
+      m.session && h("Box", { height: 1, background: c.line, fillWidth: true, shrink: 0 }),
+      m.session &&
+        h(
+          "Row",
+          { height: 52, tw: "items-center gap-3 px-4 shrink-0" },
+          durations(),
+          h("Spacer"),
+          createButton(true),
+        ),
+      m.session && !!m.confirm && confirmation(),
+    ),
+  );
+}
 export function notchView() {
   const session = m.session;
   const found = m.latestCode();
   if (!session) {
     return {
       expanded: h(
-        "Row",
-        { tw: "items-center gap-3 px-4 py-3" },
+        "Themed",
+        {
+          theme: notchTheme.theme,
+          background: "transparent",
+          tw: "flex-row items-center gap-3 px-4 py-3",
+        },
         brandMark(24),
         h(
           "Column",
@@ -551,17 +700,17 @@ export function notchView() {
             tw: "text-[11px] text-[#ffffff99] truncate",
           }),
         ),
-        h("Button", {
-          text: label("创建邮箱", "Create inbox"),
+        actionButton(label("创建邮箱", "Create inbox"), () => void m.create(), {
+          tone: "primary",
+          notch: true,
           disabled: !m.active || m.busy,
-          onClick: () => void m.create(),
         }),
       ),
     };
   }
 
   const ratio = ttlRatio();
-  const accent = ttlColor(ratio);
+  const accent = ttlColor(ratio, notchTheme);
   const countdown = clock(m.remaining);
   const rightLabel = found?.code ?? label(`${m.unread} 未读`, `${m.unread} new`);
 
@@ -577,15 +726,15 @@ export function notchView() {
       trailing: h(
         "Row",
         { tw: "items-center gap-1" },
-        found ? Icon("key", 12, MAIL_ACCENT) : null,
+        found ? Icon("key", 12, NOTCH_INK) : null,
         T(rightLabel, {
-          tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${MAIL_ACCENT}]` : "text-[#ffffffcc]"}`,
+          tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${NOTCH_INK}]` : "text-[#ffffffcc]"}`,
         }),
       ),
     },
     expanded: h(
-      "Column",
-      { tw: "gap-2.5 px-4 py-3" },
+      "Themed",
+      { theme: notchTheme.theme, background: "transparent", tw: "gap-2.5 px-4 py-3" },
       h(
         "Row",
         { tw: "items-center gap-2.5 min-w-0" },
@@ -594,7 +743,8 @@ export function notchView() {
           "ButtonBase",
           {
             label: label("复制邮箱地址", "Copy email address"),
-            tw: "flex-1 min-w-0 cursor-pointer",
+            radius: 6,
+            tw: "flex-1 min-w-0 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
             onClick: () => void copyText(session.email, m.lang),
           },
           h(
@@ -611,39 +761,11 @@ export function notchView() {
         ),
         iconButton("refresh", () => void m.refresh(), {
           tooltip: label("刷新收件箱", "Refresh inbox"),
-          disabled: m.loading || m.busy,
+          disabled: m.loading || m.busy || m.phase === "save-error",
+          color: "#ffffffcc",
         }),
       ),
-      found
-        ? h(
-            "Row",
-            {
-              background: MAIL_ACCENT_MUTED,
-              borderWidth: 1,
-              borderColor: MAIL_ACCENT_BORDER,
-              radius: 10,
-              tw: "items-center gap-2.5 px-3 py-2 min-w-0",
-            },
-            Icon("key", 14, MAIL_ACCENT),
-            T(found.code, {
-              tw: `font-mono text-[18px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]`,
-            }),
-            T(found.message.from?.name || found.message.from?.address || "TempMail", {
-              tw: "flex-1 min-w-0 text-[11px] text-[#ffffffb3] truncate",
-            }),
-            h(
-              "ButtonBase",
-              {
-                label: `${label("复制验证码", "Copy code")} ${found.code}`,
-                background: MAIL_ACCENT,
-                radius: 7,
-                tw: "px-2.5 py-1 shrink-0 cursor-pointer",
-                onClick: () => void copyText(found.code, m.lang),
-              },
-              T(label("复制", "Copy"), { tw: "text-[11.5px] font-semibold text-[#ffffff]" }),
-            ),
-          )
-        : null,
+      found && copyCode(found.code, sender(found.message), true),
     ),
   };
 }

@@ -63,7 +63,17 @@ const manifest: BarManifest = {
       },
     },
   ],
-  apis: ["app", "shell", "clipboard", "localStorage", "crypto", "auth", "notification", "shortcut"],
+  apis: [
+    "app",
+    "match-media",
+    "shell",
+    "clipboard",
+    "localStorage",
+    "crypto",
+    "auth",
+    "notification",
+    "shortcut",
+  ],
   docs: `Create a 10-minute or 1-hour temporary inbox from your menu bar — receive-only, with no API key required.
 
 How to use

@@ -198,6 +198,7 @@ export class MailModel {
     this.pollAbort?.abort();
     this.detailAbort?.abort();
     this.session = null;
+    this.confirm = "";
     this.seen = undefined;
     this.bodyCodes.clear();
     this.messages = [];
@@ -448,6 +449,7 @@ export class MailModel {
     this.tick();
     const session = this.session;
     if (!session || this.busy || Date.now() < this.blockedUntil) return;
+    if (this.selectedId === id && (this.detailLoading || this.detail)) return;
     this.detailAbort?.abort();
     const controller = new AbortController();
     this.detailAbort = controller;

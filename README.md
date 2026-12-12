@@ -10,6 +10,8 @@ Create a 10-minute or 1-hour disposable [TempMail.Best](https://tempmail.best) i
 
 ## What You Can Do
 
+Drag the address or the pinned verification code into another app. Marking a message as read keeps the sender aligned.
+
 - **Create a throwaway address in one click**: Choose a 10-minute or 1-hour lifetime without configuring any API key. The official TempMail.Best challenge runs locally inside Metrix.Bar and can be canceled at any time.
 - **Copy verification codes instantly**: Incoming verification codes are detected automatically from the latest message, pinned at the top of the window for one-click copy, and shown right in new-mail desktop notifications.
 - **Read messages safely**: Browse the latest 20 messages in a native two-column window. Mail is rendered as plain text (no scripts or remote tracking images), preserves verification links, and pages long messages with full-text copy.

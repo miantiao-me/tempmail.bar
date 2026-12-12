@@ -1,4 +1,4 @@
-<bar protocol-version="0" min-app-version="0.4.1" id="tempmail" title="TempMail.Best" version="0.2.0" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%235073ee%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" notch="true" hide-when-empty="true" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
+<bar protocol-version="0" min-app-version="0.4.1" id="tempmail" title="TempMail.Best" version="0.2.0" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%234062e7%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" notch="true" hide-when-empty="true" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
   <locale lang="zh-Hans" title="TempMail.Best" description="创建临时收件箱、阅读来信并一键复制验证码。" />
   <permissions>
     <network origin="https://tempmail.best" />
@@ -46,7 +46,7 @@ Privacy & limits
 - 邮箱会话安全保存在系统钥匙串中，邮件正文仅驻留内存。
 - 到期后自动停止轮询，删除或换新前均需二次确认。]]></locale>
   </docs>
-  <script apis="app shell clipboard localStorage crypto auth notification shortcut"><![CDATA[// src/shared/lang.ts
+  <script apis="app match-media shell clipboard localStorage crypto auth notification shortcut"><![CDATA[// src/shared/lang.ts
 var appLanguage = "en";
 async function initLanguage() {
 	if (await $metrix.caniuse?.("app.locale")) {
@@ -65,6 +65,8 @@ function t(lang, zh, en) {
 var ICON_NAMES = {
 	mail: "ri:mail-line",
 	refresh: "ri:refresh-line",
+	more: "ri:more-line",
+	plus: "ri:add-line",
 	trash: "ri:delete-bin-line",
 	external: "ri:external-link-line",
 	copy: "ri:file-copy-line",
@@ -592,6 +594,7 @@ var MailModel = class {
 		this.pollAbort?.abort();
 		this.detailAbort?.abort();
 		this.session = null;
+		this.confirm = "";
 		this.seen = void 0;
 		this.bodyCodes.clear();
 		this.messages = [];
@@ -795,6 +798,7 @@ var MailModel = class {
 		this.tick();
 		const session = this.session;
 		if (!session || this.busy || Date.now() < this.blockedUntil) return;
+		if (this.selectedId === id && (this.detailLoading || this.detail)) return;
 		this.detailAbort?.abort();
 		const controller = new AbortController();
 		this.detailAbort = controller;
@@ -863,11 +867,42 @@ var MailModel = class {
 };
 var model = new MailModel();
 // src/theme.ts
-var MAIL_ACCENT = "#5073ee";
-var MAIL_ACCENT_MUTED = "#5073ee1a";
-var MAIL_ACCENT_BORDER = "#5073ee4d";
-var MAIL_WARNING = "#eab308";
-var MAIL_DESTRUCTIVE = "#ef4444";
+var appearance = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+appearance?.addEventListener?.("change", () => $metrix.invalidate());
+var MAIL_ACCENT = "#4062e7";
+var NOTCH_INK = "#a7beff";
+var light = {
+	theme: "white",
+	paper: "#ffffff",
+	sidebar: "#f7f6f3",
+	line: "#e5e3de",
+	ink: "#37352f",
+	muted: "#6e6d68",
+	hover: "#efede8",
+	selected: "#e9e7e2",
+	accent: MAIL_ACCENT,
+	wash: "#f0f3ff",
+	code: "#2946ab",
+	warning: "#94590a",
+	danger: "#be3030"
+};
+var dark = {
+	theme: "vantablack",
+	paper: "#202020",
+	sidebar: "#282827",
+	line: "#414140",
+	ink: "#f0efeb",
+	muted: "#b7b6ae",
+	hover: "#363633",
+	selected: "#42423e",
+	accent: "#6989f2",
+	wash: "#18203a",
+	code: NOTCH_INK,
+	warning: "#f7c050",
+	danger: "#ff8585"
+};
+var mailTheme = () => appearance?.matches ? dark : light;
+var notchTheme = dark;
 function brandMark(size = 28) {
 	const glyph = Math.round(size * .52);
 	const dot = size >= 36 ? 9 : 7;
@@ -895,37 +930,134 @@ function brandMark(size = 28) {
 // src/views.ts
 var label = (zh, en) => t(model.lang, zh, en);
 var PAGE = 16e3;
-function iconButton(name, onClick, options = {}) {
-	const disabled = options.disabled ?? false;
+var sender = (item) => item.from?.name || item.from?.address || "—";
+var subject = (item) => item.subject || label("无主题", "No subject");
+var target = "shrink-0 cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10";
+function iconButton(name, onClick, options) {
+	const { tooltip, disabled = false, color = mailTheme().muted } = options;
 	return h("ButtonBase", {
-		width: 28,
-		height: 28,
+		width: 30,
+		height: 30,
 		center: true,
-		radius: 7,
-		label: options.tooltip ?? name,
+		radius: 6,
+		label: tooltip,
 		disabled,
-		tooltip: options.tooltip,
-		tw: `shrink-0 ${disabled ? "opacity-30" : "cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed focus-visible:bg-surfacePressed"}`,
+		tooltip,
+		tw: disabled ? "shrink-0" : target,
 		...disabled ? {} : { onClick }
-	}, Icon(name, 14, "textMuted"));
+	}, Icon(name, 16, color));
+}
+function copyCode(code, source, notch = false) {
+	const c = notch ? notchTheme : mailTheme();
+	const action = label("复制验证码", "Copy code");
+	return h("ButtonBase", {
+		key: "code-" + code,
+		label: action + " " + code,
+		tooltip: action,
+		background: c.wash,
+		height: notch ? 44 : 54,
+		radius: 6,
+		fillWidth: true,
+		tw: "flex-row items-center gap-3 px-3 min-w-0 shrink-0 cursor-pointer hover:opacity-85 active:opacity-70 focus-visible:opacity-80",
+		onClick: () => void copyText(code, model.lang)
+	}, T(code, {
+		font: "monospace",
+		fontSize: notch ? 18 : 22,
+		fontWeight: 600,
+		letterSpacing: 1.3,
+		textColor: c.code,
+		dragData: { text: code },
+		tw: "shrink-0"
+	}), source ? T(source, {
+		textColor: notch ? "#c7cbd7" : c.muted,
+		tooltip: source,
+		tw: "flex-1 min-w-0 truncate text-[11px]"
+	}) : h("Spacer"), Icon("copy", 16, c.code));
 }
 function durations() {
-	return h("Segmented", {
-		value: model.lifetime,
+	const c = mailTheme();
+	const value = model.lifetime === "1h" ? 1 : 0;
+	const choices = [label("10 分钟", "10 minutes"), label("1 小时", "1 hour")];
+	return h("SegmentedBase", {
+		key: "lifetime",
+		label: label("邮箱有效期", "Inbox lifetime"),
+		value,
 		disabled: model.busy,
-		items: [{
-			label: label("10 分钟", "10 minutes"),
-			value: "10m"
-		}, {
-			label: label("1 小时", "1 hour"),
-			value: "1h"
-		}],
-		onChange: (value) => {
-			if (!model.busy) {
-				model.lifetime = value;
-				$metrix.invalidate();
-			}
+		onChange: (index) => {
+			if (model.busy) return;
+			model.lifetime = index === 1 ? "1h" : "10m";
+			$metrix.invalidate();
 		}
+	}, h("Part", {
+		name: "track",
+		height: 34,
+		radius: 6,
+		padding: 3,
+		gap: 2,
+		background: c.sidebar
+	}, choices.map((text, index) => {
+		const selected = index === value;
+		return h("Part", {
+			name: "segment",
+			index,
+			label: text,
+			height: 28,
+			paddingX: 11,
+			radius: 4,
+			borderWidth: 1,
+			borderColor: selected ? c.line : "transparent",
+			background: selected ? c.paper : "transparent",
+			...!model.busy && {
+				cursor: "pointer",
+				hover: { background: selected ? c.paper : c.hover },
+				pressed: { background: c.selected },
+				focusVisible: { borderColor: c.accent }
+			}
+		}, T(text, {
+			fontSize: 12,
+			fontWeight: 550,
+			textColor: selected ? c.code : c.muted
+		}));
+	})));
+}
+function actionButton(text, onClick, { tone = "plain", disabled = false, width, icon, notch = false } = {}) {
+	const c = notch ? notchTheme : mailTheme();
+	const fill = tone === "primary" ? c.ink : tone === "danger" ? c.danger : c.paper;
+	const ink = tone === "plain" ? c.ink : c.paper;
+	return h("ButtonBase", {
+		label: text,
+		disabled,
+		height: 34,
+		radius: 6,
+		gap: 6,
+		...width ? { width } : { paddingX: 13 },
+		background: fill,
+		borderWidth: 1,
+		borderColor: tone === "plain" ? c.line : fill,
+		...!disabled && {
+			cursor: "pointer",
+			onClick,
+			hover: tone === "plain" ? { background: c.hover } : { opacity: .85 },
+			pressed: { opacity: .7 },
+			focusVisible: { borderColor: c.accent }
+		}
+	}, icon && Icon(icon, 15, ink), T(text, {
+		textColor: ink,
+		fontSize: 12.5,
+		fontWeight: 550
+	}));
+}
+function createButton(replace) {
+	if (model.phase === "preparing" || model.phase === "computing") return actionButton(label("取消", "Cancel"), () => model.cancelCreate(), { width: 116 });
+	return actionButton(replace ? label("换新邮箱", "New inbox") : label("创建邮箱", "Create inbox"), () => {
+		if (!replace) return void model.create();
+		model.confirm = "replace";
+		$metrix.invalidate();
+	}, {
+		tone: replace ? "plain" : "primary",
+		disabled: !model.active || model.busy || model.phase === "save-error",
+		width: 116,
+		icon: "plus"
 	});
 }
 function clock(seconds) {
@@ -943,237 +1075,333 @@ function ttlRatio() {
 	const total = model.session.lifetime === "1h" ? 3600 : 600;
 	return Math.max(0, Math.min(1, model.remaining / total));
 }
-function ttlColor(ratio) {
-	if (ratio < .15) return MAIL_DESTRUCTIVE;
-	if (ratio < .3) return MAIL_WARNING;
-	return MAIL_ACCENT;
-}
-function status() {
-	const stage = STAGES[model.phase];
-	if (stage) return {
-		text: label(...stage),
-		colorClass: `text-[${MAIL_ACCENT}]`
-	};
-	if (model.error) return {
-		text: model.error,
-		colorClass: `text-[${MAIL_WARNING}]`
-	};
-	if (model.phase === "expired") return {
-		text: label("邮箱已到期", "Inbox expired"),
-		colorClass: `text-[${MAIL_WARNING}]`
-	};
-	if (!model.session) return {
-		text: label("限时邮箱 · 只收件", "Temporary · receive only"),
-		colorClass: "text-textMuted"
-	};
-	const ratio = ttlRatio();
-	const colorClass = ratio < .15 ? `text-[${MAIL_DESTRUCTIVE}]` : ratio < .3 ? `text-[${MAIL_WARNING}]` : "text-textMuted";
-	return {
-		text: `${label(`剩 ${clock(model.remaining)}`, `${clock(model.remaining)} left`)}${model.unread ? label(` · ${model.unread} 封未读`, ` · ${model.unread} unread`) : ""}`,
-		colorClass
-	};
+function ttlColor(ratio, c = mailTheme()) {
+	return ratio < .15 ? c.danger : ratio < .3 ? c.warning : c.accent;
 }
 function topHeader() {
-	const st = status();
-	return h("Row", { tw: "items-center gap-2.5 px-4 pt-3 pb-2.5 shrink-0" }, brandMark(28), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[14.5px] font-semibold leading-tight truncate text-text" }), T(st.text, { tw: `text-[11.5px] tabular-nums truncate ${st.colorClass}` })), iconButton("refresh", () => void model.refresh(), {
-		tooltip: label("刷新收件箱", "Refresh inbox"),
-		disabled: !model.session || model.loading || model.busy
-	}), iconButton("trash", () => {
-		model.confirm = "delete";
-		$metrix.invalidate();
-	}, {
-		tooltip: label("删除邮箱", "Delete inbox"),
-		disabled: !model.session || model.busy || !model.active
-	}), iconButton("external", () => $metrix.openURL("https://tempmail.best"), { tooltip: label("打开官网", "Open website") }));
-}
-function capsule() {
-	const session = model.session;
+	const c = mailTheme();
+	const stage = STAGES[model.phase];
+	const status = stage ? label(...stage) : model.error;
 	const ratio = ttlRatio();
-	const barColor = ttlColor(ratio);
-	const found = model.latestCode();
-	const copyLabel = label("复制邮箱地址", "Copy email address");
-	return h("Column", { tw: "px-4 pb-3 gap-2.5 shrink-0" }, h("ButtonBase", {
-		label: copyLabel,
-		tooltip: copyLabel,
-		radius: 10,
-		tw: "flex-row items-center gap-3 px-3.5 py-2 w-full min-w-0 rounded-xl bg-surface border border-border cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed",
-		onClick: () => void copyText(session.email, model.lang)
-	}, T(session.email, {
-		tw: "flex-1 min-w-0 font-mono text-[14.5px] font-medium truncate text-text",
-		tooltip: session.email
-	}), h("Box", {
-		width: 28,
-		height: 28,
-		radius: 7,
-		background: MAIL_ACCENT,
-		center: true,
+	const more = label("更多操作", "More actions");
+	return h("Row", {
+		height: 50,
+		background: c.sidebar,
+		tw: "items-center gap-2 px-4 shrink-0"
+	}, brandMark(21), T("TempMail.Best", {
+		textColor: c.ink,
+		tw: "text-[13px] font-semibold shrink-0"
+	}), status ? T(status, {
+		tooltip: status,
+		textColor: stage ? c.code : c.warning,
+		tw: "flex-1 min-w-0 truncate text-end text-[12px]"
+	}) : h("Spacer"), !status && model.session && T(clock(model.remaining), {
+		font: "monospace",
+		fontSize: 13,
+		fontWeight: 550,
+		textColor: ratio < .3 ? ttlColor(ratio) : c.ink,
 		tw: "shrink-0"
-	}, Icon("copy", 14, "#ffffff"))), h("Box", {
-		height: 4,
-		radius: 2,
-		background: "border",
-		fillWidth: true
-	}, h("Box", {
-		absolute: true,
-		top: 0,
-		left: 0,
-		height: 4,
-		radius: 2,
-		widthPercent: Math.max(0, Math.min(100, ratio * 100)),
-		background: barColor
-	})), found ? h("Row", {
-		background: MAIL_ACCENT_MUTED,
-		borderWidth: 1,
-		borderColor: MAIL_ACCENT_BORDER,
-		radius: 10,
-		tw: "items-center gap-3 px-3.5 py-2 min-w-0"
-	}, Icon("key", 14, MAIL_ACCENT), T(found.code, { tw: `font-mono text-[20px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]` }), T(`${found.message.from?.name || found.message.from?.address || "—"} · ${ago(Date.parse(found.message.date), model.lang)}`, { tw: "flex-1 min-w-0 text-[11px] truncate text-textMuted" }), h("ButtonBase", {
-		label: `${label("复制验证码", "Copy code")} ${found.code}`,
-		background: MAIL_ACCENT,
-		radius: 7,
-		tw: "px-3 py-1.5 shrink-0 cursor-pointer",
-		onClick: () => void copyText(found.code, model.lang)
-	}, T(label("复制", "Copy"), { tw: "text-[11.5px] font-semibold text-[#ffffff]" }))) : null);
+	}), !status && model.session && T(label("后过期", "left"), {
+		textColor: c.muted,
+		tw: "shrink-0 text-[11px]"
+	}), model.session && iconButton("refresh", () => void model.refresh(), {
+		tooltip: label("刷新收件箱", "Refresh inbox"),
+		disabled: model.loading || model.busy || model.phase === "save-error"
+	}), h("ButtonBase", {
+		key: "actions",
+		width: 30,
+		height: 30,
+		center: true,
+		radius: 6,
+		label: more,
+		tooltip: more,
+		tw: target,
+		popoverMenuButton: [{
+			label: label("打开官网", "Open website"),
+			icon: ICON_NAMES.external,
+			onClick: () => $metrix.openURL("https://tempmail.best")
+		}, ...model.session ? [{
+			label: label("删除邮箱", "Delete inbox"),
+			icon: ICON_NAMES.trash,
+			danger: true,
+			disabled: model.busy || !model.active,
+			onClick: () => {
+				model.confirm = "delete";
+				$metrix.invalidate();
+			}
+		}] : []]
+	}, Icon("more", 16, c.ink)));
 }
-function messageRow(message) {
+function address() {
+	const c = mailTheme();
+	const email = model.session.email;
+	const copyLabel = label("复制邮箱地址", "Copy email address");
+	return h("ButtonBase", {
+		label: copyLabel,
+		tooltip: copyLabel + " · " + email,
+		height: 30,
+		radius: 6,
+		tw: "flex-row items-center gap-2 min-w-0 " + target,
+		onClick: () => void copyText(email, model.lang)
+	}, T(email, {
+		textColor: c.muted,
+		dragData: { text: email },
+		truncateMiddle: true,
+		tw: "min-w-0 truncate text-[12.5px] shrink"
+	}), Icon("copy", 15, c.accent));
+}
+function messageRow(message, selected) {
+	const c = mailTheme();
 	const unread = !model.readIds.has(message.id);
-	const selected = model.selectedId === message.id;
 	return h("ButtonBase", {
 		key: message.id,
-		label: message.subject || label("无主题", "No subject"),
-		fontWeight: 400,
-		tw: `flex-row items-center gap-3 px-4 py-2.5 min-w-0 cursor-pointer ${selected ? "bg-surfacePressed" : "hover:bg-surfaceHover active:bg-surfacePressed"}`,
+		label: subject(message),
+		tooltip: sender(message) + " · " + subject(message),
+		height: 61,
+		radius: 6,
+		fillWidth: true,
+		background: selected ? c.selected : "transparent",
+		hover: { background: selected ? c.selected : c.hover },
+		pressed: { background: c.selected },
+		focusVisible: {
+			background: c.wash,
+			borderColor: c.accent
+		},
+		borderWidth: 1,
+		borderColor: "transparent",
+		tw: "flex-row items-start gap-2 px-2 py-2.5 min-w-0 shrink-0 cursor-pointer",
 		onClick: () => void model.readMessage(message.id)
-	}, h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, h("Row", { tw: "items-center gap-1.5" }, unread ? h("Box", {
+	}, h("Box", {
 		width: 6,
 		height: 6,
 		radius: 3,
-		background: MAIL_ACCENT,
-		tw: "shrink-0"
-	}) : null, T(message.from?.name || message.from?.address || "—", { tw: "flex-1 text-[11px] truncate text-textMuted" }), T(ago(Date.parse(message.date), model.lang), { tw: "text-[11px] shrink-0 text-textMuted" })), T(message.subject || label("无主题", "No subject"), { tw: `text-[12.5px] truncate text-text ${unread ? "font-semibold" : "font-medium"}` }), T(message.preview, { tw: "text-[11px] line-clamp-2 text-textMuted" })));
+		background: unread ? c.accent : "transparent",
+		tw: "mt-1.5 shrink-0"
+	}), h("Column", { tw: "flex-1 min-w-0 gap-1" }, h("Row", { tw: "items-center gap-1 min-w-0" }, T(sender(message), {
+		textColor: c.ink,
+		fontWeight: unread ? 600 : 450,
+		tw: "flex-1 min-w-0 text-[13px] truncate"
+	}), T(ago(Date.parse(message.date), model.lang), {
+		textColor: c.muted,
+		tw: "text-[10.5px] shrink-0 tabular-nums"
+	})), T(subject(message), {
+		textColor: c.muted,
+		tw: "text-[12px] truncate"
+	})));
 }
 function formatDate(raw) {
 	const ts = Date.parse(raw);
-	return Number.isFinite(ts) ? when(ts, model.lang) : raw;
+	return Number.isFinite(ts) ? when(ts, model.lang) : "—";
 }
-function reader() {
-	if (!model.detail) return h("Column", { tw: "flex-1 items-center justify-center" }, T(model.detailError || (model.detailLoading ? label("读取中…", "Loading…") : label("选择邮件查看正文", "Select a message")), { tw: `text-[12px] ${model.detailError ? `text-[${MAIL_WARNING}]` : "text-textMuted"}` }));
+function pageControls() {
 	const pages = Math.ceil(model.body.length / PAGE);
-	return h("Column", { tw: "flex-1 min-w-0 min-h-0 gap-2.5 px-4 pt-3" }, h("Row", { tw: "items-start gap-2 shrink-0" }, h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T(model.detail.subject || label("无主题", "No subject"), { tw: "text-[15px] font-semibold leading-snug text-text" }), T(`${model.detail.from?.address || model.detail.from?.name || "—"} · ${formatDate(model.detail.date)}`, { tw: "text-[11px] truncate text-textMuted" })), iconButton("copy", () => void copyText(model.body, model.lang), { tooltip: label("复制正文", "Copy message") })), model.candidateCodes.length ? h("Row", { tw: "gap-2 shrink-0" }, ...model.candidateCodes.map((code) => h("ButtonBase", {
-		key: code,
-		label: `${label("复制验证码", "Copy code")} ${code}`,
-		background: MAIL_ACCENT_MUTED,
-		borderWidth: 1,
-		borderColor: MAIL_ACCENT_BORDER,
-		radius: 7,
-		tw: "px-2.5 py-1 shrink-0 cursor-pointer",
-		onClick: () => void copyText(code, model.lang)
-	}, T(code, { tw: `font-mono text-[12px] font-semibold text-[${MAIL_ACCENT}]` })))) : null, model.detailError ? T(model.detailError, { tw: `text-[11px] shrink-0 text-[${MAIL_WARNING}]` }) : null, h("Scroll", { tw: "flex-1 min-h-0" }, T(textPage(model.body, model.bodyPage) || label("空正文", "Empty message"), {
-		wrap: true,
-		tw: "text-[13px] leading-relaxed text-text"
-	})), pages > 1 ? h("Row", { tw: "items-center gap-2 pb-2.5 shrink-0" }, iconButton("prev", () => {
-		model.bodyPage--;
+	if (pages <= 1) return null;
+	const page = (step) => {
+		model.bodyPage = Math.max(0, Math.min(pages - 1, model.bodyPage + step));
 		$metrix.invalidate();
-	}, {
+	};
+	return h("Row", { tw: "items-center gap-2 shrink-0" }, iconButton("prev", () => page(-1), {
 		tooltip: label("上一页", "Previous page"),
 		disabled: model.bodyPage === 0
-	}), T(`${model.bodyPage + 1} / ${pages}`, { tw: "flex-1 text-center text-[11px] text-textMuted" }), iconButton("next", () => {
-		model.bodyPage++;
-		$metrix.invalidate();
-	}, {
+	}), T(`${model.bodyPage + 1} / ${pages}`, {
+		font: "monospace",
+		textColor: mailTheme().muted,
+		tw: "flex-1 text-center text-[11px]"
+	}), iconButton("next", () => page(1), {
 		tooltip: label("下一页", "Next page"),
-		disabled: (model.bodyPage + 1) * PAGE >= model.body.length
-	})) : null);
+		disabled: model.bodyPage + 1 >= pages
+	}));
 }
-function inbox(narrow) {
+function reader(item, found) {
+	const c = mailTheme();
+	const pinnedHere = found && item?.id === found.message.id;
+	const otherCodes = model.candidateCodes.filter((code) => code !== found?.code);
+	const summary = item && !model.detail;
+	const readLabel = model.detailError ? label("重试", "Retry") : label("阅读邮件", "Read message");
+	const from = item ? sender(item) : "";
+	return h("Column", { tw: "flex-1 min-w-0 min-h-0 gap-3 px-5 py-4" }, address(), found && !pinnedHere && copyCode(found.code, label("最新 · ", "Latest · ") + sender(found.message)), item && h("Column", { tw: "shrink-0 min-w-0 gap-1" }, T(subject(item), {
+		textColor: c.ink,
+		tooltip: subject(item),
+		fontSize: 21,
+		fontWeight: 650,
+		letterSpacing: -.45,
+		lineHeight: 1.24,
+		wrap: true,
+		maxLines: 2,
+		ellipsis: "…"
+	}), h("Row", {
+		height: 30,
+		tw: "items-center gap-2 min-w-0"
+	}, T(from, {
+		textColor: c.muted,
+		tooltip: item.from?.address || from,
+		tw: "min-w-0 text-[11.5px] truncate shrink"
+	}), T("·  " + formatDate(item.date), {
+		textColor: c.muted,
+		tw: "shrink-0 text-[11.5px] tabular-nums"
+	}), h("Spacer"), model.detail && iconButton("copy", () => void copyText(model.body, model.lang), { tooltip: label("复制正文", "Copy message") }))), pinnedHere && copyCode(found.code), h("Scroll", {
+		key: (item?.id || "empty") + "-" + model.bodyPage,
+		tw: "flex-1 min-h-0 min-w-0"
+	}, h("Column", { tw: "gap-2 min-w-0" }, ...otherCodes.map((code) => copyCode(code)), !!model.detailError && T(model.detailError, {
+		textColor: c.warning,
+		tw: "text-[12px]"
+	}), model.detail && T(textPage(model.body, model.bodyPage) || label("空正文", "Empty message"), {
+		wrap: true,
+		selectable: true,
+		textColor: c.ink,
+		tw: "text-[13.5px] leading-relaxed"
+	}), summary && !!item.preview && T(item.preview, {
+		wrap: true,
+		textColor: c.ink,
+		tw: "text-[13.5px] leading-relaxed"
+	}), summary && !model.detailLoading && h("ButtonBase", {
+		radius: 6,
+		label: readLabel,
+		tw: "self-start py-1.5 " + target,
+		onClick: () => void model.readMessage(item.id)
+	}, T(readLabel, {
+		textColor: c.code,
+		tw: "text-[12px] font-medium"
+	})), model.detailLoading && T(label("读取中…", "Loading…"), {
+		textColor: c.muted,
+		tw: "text-[12px]"
+	}), !item && T(label("收到邮件后，正文会显示在这里。", "Incoming messages will appear here."), {
+		textColor: c.muted,
+		tw: "text-[13px] leading-relaxed"
+	}))), pageControls());
+}
+function inbox(width) {
+	const c = mailTheme();
+	const found = model.latestCode();
+	const item = model.detail ?? model.messages.find((entry) => entry.id === model.selectedId) ?? found?.message ?? model.messages[0];
 	return h("Row", { tw: "flex-1 min-h-0 items-stretch" }, h("Column", {
-		width: narrow ? 220 : 260,
-		tw: "min-h-0 shrink-0 bg-surface"
-	}, h("Scroll", { tw: "flex-1 min-h-0" }, h("Column", { tw: "pb-2" }, ...model.messages.length ? model.messages.map(messageRow) : [T(model.loading ? label("读取中…", "Loading…") : label("等待来信，收到后会自动出现", "Waiting for mail; it appears here automatically"), { tw: "px-4 py-10 text-[12px] text-center text-textMuted" })]))), h("Box", { tw: "w-px shrink-0 bg-border" }), reader());
+		width: width < 540 ? 165 : width < 650 ? 190 : 220,
+		background: c.sidebar,
+		tw: "min-h-0 shrink-0 pt-3"
+	}, h("Row", {
+		height: 38,
+		tw: "items-center px-4 shrink-0"
+	}, T(label("收件箱", "Inbox"), {
+		textColor: c.ink,
+		tw: "font-semibold text-[13px]"
+	}), h("Spacer"), T(label(`${model.unread} 封未读`, `${model.unread} unread`), {
+		textColor: c.muted,
+		tw: "tabular-nums text-[11px]"
+	})), h("Scroll", { tw: "flex-1 min-h-0" }, h("Column", { tw: "px-1.5 pb-2" }, model.messages.length ? model.messages.map((message) => messageRow(message, message.id === item?.id)) : T(model.loading ? label("读取中…", "Loading…") : label("暂无邮件", "No messages"), {
+		textColor: c.muted,
+		tw: "px-2.5 py-3 text-[12px]"
+	})))), h("Box", {
+		width: 1,
+		background: c.line,
+		tw: "shrink-0"
+	}), reader(item, found));
 }
 function empty() {
-	const stage = STAGES[model.phase];
-	const createDisabled = !model.active || model.busy;
-	const createLabel = label("创建邮箱", "Create inbox");
-	return h("Column", { tw: "flex-1 min-h-0 items-center justify-center gap-5 px-8 pb-6" }, h("Column", { tw: "items-center justify-center gap-2.5" }, brandMark(40), T(model.phase === "expired" ? label("邮箱已到期", "Inbox expired") : label("需要一个临时邮箱？", "Need a throwaway address?"), { tw: "text-[15px] font-semibold text-center text-text" }), T(label("地址在有效期内只收件，验证码会显示在最上方，到期后自动停止。", "The address only receives mail; codes appear at the top. It stops when it expires."), { tw: "text-[12px] text-center leading-snug text-textMuted" })), h("Row", { tw: "items-center gap-3" }, durations(), stage ? ["preparing", "computing"].includes(model.phase) ? h("Button", {
-		text: label("取消", "Cancel"),
-		onClick: () => model.cancelCreate()
-	}) : null : h("ButtonBase", {
-		label: createLabel,
-		background: "text",
-		radius: 8,
-		disabled: createDisabled,
-		tw: `px-4 py-2 shrink-0 ${createDisabled ? "opacity-40" : "cursor-pointer"}`,
-		...createDisabled ? {} : { onClick: () => void model.create() }
-	}, T(createLabel, { tw: "text-[12.5px] font-semibold text-background" }))), model.phase === "computing" ? h("Box", {
+	const c = mailTheme();
+	return h("Column", { tw: "flex-1 min-h-0 items-center justify-center gap-5 px-8 pb-6" }, h("Column", { tw: "items-center justify-center gap-2.5" }, Icon("mail", 32, c.accent), T(model.phase === "expired" ? label("邮箱已到期", "Inbox expired") : label("需要一个临时邮箱？", "Need a throwaway address?"), {
+		textColor: c.ink,
+		tw: "text-[21px] font-semibold text-center"
+	}), T(label("限时收件，到期自动停止。验证码可一键复制。", "Receive mail and copy codes until the address expires."), {
+		textColor: c.muted,
+		tw: "text-[13px] text-center leading-relaxed"
+	})), h("Row", { tw: "items-center gap-3" }, durations(), createButton(false)), h("Box", {
 		width: 240,
 		height: 4,
 		radius: 2,
-		background: "border"
-	}, h("Box", {
-		absolute: true,
-		top: 0,
-		left: 0,
+		background: model.phase === "computing" ? c.line : "transparent"
+	}, model.phase === "computing" && h("Box", {
 		height: 4,
 		radius: 2,
 		widthPercent: Math.max(0, Math.min(100, model.progress * 100)),
-		background: MAIL_ACCENT
-	})) : null);
+		background: c.accent
+	})));
 }
-function view(width = 720) {
-	return h("Column", {
-		preferredWidth: 720,
-		preferredHeight: 560,
+function confirmation() {
+	const c = mailTheme();
+	const replace = model.confirm === "replace";
+	const title = replace ? label("换新邮箱？", "Replace inbox?") : label("删除当前邮箱？", "Delete inbox?");
+	const cancel = () => {
+		model.confirm = "";
+		$metrix.invalidate();
+	};
+	return h("DialogBase", {
+		key: model.confirm,
+		open: true,
+		onOpenChange: (open) => {
+			if (!open) cancel();
+		}
+	}, h("Part", {
+		name: "backdrop",
+		background: "#00000066"
+	}), h("Part", {
+		name: "panel",
+		role: "alertDialog",
+		label: title,
+		width: 336,
+		padding: 20,
+		gap: 10,
+		radius: 8,
+		background: c.paper,
+		borderWidth: 1,
+		borderColor: c.line
+	}, T(title, {
+		fontSize: 17,
+		fontWeight: 600,
+		textColor: c.ink
+	}), T(label("当前地址与邮件将无法继续使用。", "The current address and messages will no longer be available."), {
+		fontSize: 13,
+		textColor: c.muted,
+		wrap: true,
+		lineHeight: 1.4
+	}), h("Row", { tw: "pt-2 gap-2 items-center" }, h("Spacer"), actionButton(label("取消", "Cancel"), cancel), actionButton(replace ? label("换新邮箱", "Replace inbox") : label("删除邮箱", "Delete inbox"), () => void model.confirmAction(), {
+		tone: "danger",
+		icon: replace ? "refresh" : "trash"
+	}))));
+}
+function view(width = 600) {
+	const c = mailTheme();
+	const ratio = ttlRatio();
+	return h("Themed", {
+		theme: c.theme,
+		preferredWidth: 600,
+		preferredHeight: 470,
+		background: c.paper,
+		tw: "size-full min-w-0 min-h-0"
+	}, h("Column", {
 		safeArea: true,
-		tw: "size-full min-w-0 min-h-0 bg-background text-text"
-	}, ...[
-		topHeader(),
-		model.phase === "save-error" ? h("Row", { tw: "px-4 pb-2" }, h("Button", {
-			text: label("重试保存会话", "Retry saving session"),
-			onClick: () => void model.retrySave()
-		})) : null,
-		...model.session ? [
-			capsule(),
-			h("Box", { tw: "w-full h-px bg-border shrink-0" }),
-			inbox(width < 650),
-			h("Box", { tw: "w-full h-px bg-border shrink-0" }),
-			h("Row", { tw: "items-center gap-3 px-4 py-2 shrink-0 bg-surface" }, durations(), h("Spacer"), h("Button", {
-				text: label("换新邮箱", "New inbox"),
-				disabled: model.busy || model.phase === "save-error" || !model.active,
-				onClick: () => {
-					model.confirm = "replace";
-					$metrix.invalidate();
-				}
-			}))
-		] : [h("Box", { tw: "w-full h-px bg-border shrink-0" }), empty()],
-		h("AlertDialog", {
-			open: Boolean(model.confirm),
-			title: model.confirm === "replace" ? label("换新邮箱？", "Replace inbox?") : label("删除当前邮箱？", "Delete inbox?"),
-			message: label("当前地址与邮件将无法继续使用。", "The current address and messages will no longer be available."),
-			buttons: [label("取消", "Cancel"), model.confirm === "replace" ? label("换新", "Replace") : label("删除", "Delete")],
-			onAction: (index) => {
-				if (index === 1) model.confirmAction();
-				else {
-					model.confirm = "";
-					$metrix.invalidate();
-				}
-			},
-			onDismiss: () => {
-				model.confirm = "";
-				$metrix.invalidate();
-			}
-		})
-	]);
+		tw: "size-full min-w-0 min-h-0"
+	}, topHeader(), h("Box", {
+		height: model.session ? 2 : 1,
+		background: c.line,
+		fillWidth: true,
+		shrink: 0
+	}, model.session && h("Box", {
+		height: 2,
+		widthPercent: ratio * 100,
+		background: ttlColor(ratio)
+	})), model.phase === "save-error" && h("Row", { tw: "px-4 py-2 shrink-0" }, actionButton(label("重试保存会话", "Retry saving session"), () => void model.retrySave(), { icon: "refresh" })), model.session ? inbox(width) : empty(), model.session && h("Box", {
+		height: 1,
+		background: c.line,
+		fillWidth: true,
+		shrink: 0
+	}), model.session && h("Row", {
+		height: 52,
+		tw: "items-center gap-3 px-4 shrink-0"
+	}, durations(), h("Spacer"), createButton(true)), model.session && !!model.confirm && confirmation()));
 }
 function notchView() {
 	const session = model.session;
 	const found = model.latestCode();
-	if (!session) return { expanded: h("Row", { tw: "items-center gap-3 px-4 py-3" }, brandMark(24), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }), T(label("当前没有活跃临时邮箱", "No active temporary inbox"), { tw: "text-[11px] text-[#ffffff99] truncate" })), h("Button", {
-		text: label("创建邮箱", "Create inbox"),
-		disabled: !model.active || model.busy,
-		onClick: () => void model.create()
+	if (!session) return { expanded: h("Themed", {
+		theme: notchTheme.theme,
+		background: "transparent",
+		tw: "flex-row items-center gap-3 px-4 py-3"
+	}, brandMark(24), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }), T(label("当前没有活跃临时邮箱", "No active temporary inbox"), { tw: "text-[11px] text-[#ffffff99] truncate" })), actionButton(label("创建邮箱", "Create inbox"), () => void model.create(), {
+		tone: "primary",
+		notch: true,
+		disabled: !model.active || model.busy
 	})) };
-	const accent = ttlColor(ttlRatio());
+	const accent = ttlColor(ttlRatio(), notchTheme);
 	const countdown = clock(model.remaining);
 	const rightLabel = found?.code ?? label(`${model.unread} 未读`, `${model.unread} new`);
 	return {
@@ -1183,28 +1411,22 @@ function notchView() {
 		},
 		compact: {
 			leading: h("Row", { tw: "items-center gap-1.5" }, Icon("mail", 13, accent), T(countdown, { tw: "font-mono text-[11.5px] font-semibold tabular-nums text-[#ffffff]" })),
-			trailing: h("Row", { tw: "items-center gap-1" }, found ? Icon("key", 12, MAIL_ACCENT) : null, T(rightLabel, { tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${MAIL_ACCENT}]` : "text-[#ffffffcc]"}` }))
+			trailing: h("Row", { tw: "items-center gap-1" }, found ? Icon("key", 12, NOTCH_INK) : null, T(rightLabel, { tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${NOTCH_INK}]` : "text-[#ffffffcc]"}` }))
 		},
-		expanded: h("Column", { tw: "gap-2.5 px-4 py-3" }, h("Row", { tw: "items-center gap-2.5 min-w-0" }, brandMark(22), h("ButtonBase", {
+		expanded: h("Themed", {
+			theme: notchTheme.theme,
+			background: "transparent",
+			tw: "gap-2.5 px-4 py-3"
+		}, h("Row", { tw: "items-center gap-2.5 min-w-0" }, brandMark(22), h("ButtonBase", {
 			label: label("复制邮箱地址", "Copy email address"),
-			tw: "flex-1 min-w-0 cursor-pointer",
+			radius: 6,
+			tw: "flex-1 min-w-0 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
 			onClick: () => void copyText(session.email, model.lang)
 		}, h("Column", { tw: "min-w-0 gap-0.5" }, T(session.email, { tw: "font-mono text-[12.5px] font-medium text-[#ffffff] truncate" }), T(`${label(`剩 ${countdown}`, `${countdown} left`)}${model.unread ? label(` · ${model.unread} 封未读`, ` · ${model.unread} unread`) : ""}`, { tw: "text-[11px] tabular-nums text-[#ffffff99] truncate" }))), iconButton("refresh", () => void model.refresh(), {
 			tooltip: label("刷新收件箱", "Refresh inbox"),
-			disabled: model.loading || model.busy
-		})), found ? h("Row", {
-			background: MAIL_ACCENT_MUTED,
-			borderWidth: 1,
-			borderColor: MAIL_ACCENT_BORDER,
-			radius: 10,
-			tw: "items-center gap-2.5 px-3 py-2 min-w-0"
-		}, Icon("key", 14, MAIL_ACCENT), T(found.code, { tw: `font-mono text-[18px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]` }), T(found.message.from?.name || found.message.from?.address || "TempMail", { tw: "flex-1 min-w-0 text-[11px] text-[#ffffffb3] truncate" }), h("ButtonBase", {
-			label: `${label("复制验证码", "Copy code")} ${found.code}`,
-			background: MAIL_ACCENT,
-			radius: 7,
-			tw: "px-2.5 py-1 shrink-0 cursor-pointer",
-			onClick: () => void copyText(found.code, model.lang)
-		}, T(label("复制", "Copy"), { tw: "text-[11.5px] font-semibold text-[#ffffff]" }))) : null)
+			disabled: model.loading || model.busy || model.phase === "save-error",
+			color: "#ffffffcc"
+		})), found && copyCode(found.code, sender(found.message), true))
 	};
 }
 // src/index.ts

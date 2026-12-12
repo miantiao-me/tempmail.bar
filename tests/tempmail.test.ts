@@ -173,12 +173,14 @@ test("stops polling at expiry and ignores stale responses", async () => {
       release = resolve;
     });
   const pending = model.refresh();
+  model.confirm = "replace";
   vi.advanceTimersByTime(61_000);
   model.tick();
   release(Response.json([summary]));
   await pending;
   assert.equal(model.session, null);
   assert.equal(model.phase, "expired");
+  assert.equal(model.confirm, "");
   assert.equal(model.messages.length, 0);
 });
 

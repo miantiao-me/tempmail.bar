@@ -1,12 +1,50 @@
 import { h, Icon, type VNode } from "./shared/kit.ts";
 
-// Brand & semantic accents aligned with tempmail.best/DESIGN.md (Nova Mail Console).
-// Neutral surfaces, borders, and foregrounds inherit the host's native light/dark theme.
-export const MAIL_ACCENT = "#5073ee";
-export const MAIL_ACCENT_MUTED = "#5073ee1a";
-export const MAIL_ACCENT_BORDER = "#5073ee4d";
-export const MAIL_WARNING = "#eab308";
-export const MAIL_DESTRUCTIVE = "#ef4444";
+const appearance = (
+  globalThis as {
+    matchMedia?: (query: string) => {
+      matches: boolean;
+      addEventListener?: (type: "change", handler: () => void) => void;
+    };
+  }
+).matchMedia?.("(prefers-color-scheme: dark)");
+appearance?.addEventListener?.("change", () => $metrix.invalidate());
+
+export const MAIL_ACCENT = "#4062e7";
+export const NOTCH_INK = "#a7beff";
+const light = {
+  theme: "white",
+  paper: "#ffffff",
+  sidebar: "#f7f6f3",
+  line: "#e5e3de",
+  ink: "#37352f",
+  muted: "#6e6d68",
+  hover: "#efede8",
+  selected: "#e9e7e2",
+  accent: MAIL_ACCENT,
+  wash: "#f0f3ff",
+  code: "#2946ab",
+  warning: "#94590a",
+  danger: "#be3030",
+};
+const dark = {
+  theme: "vantablack",
+  paper: "#202020",
+  sidebar: "#282827",
+  line: "#414140",
+  ink: "#f0efeb",
+  muted: "#b7b6ae",
+  hover: "#363633",
+  selected: "#42423e",
+  accent: "#6989f2",
+  wash: "#18203a",
+  code: NOTCH_INK,
+  warning: "#f7c050",
+  danger: "#ff8585",
+};
+
+export const mailTheme = () => (appearance?.matches ? dark : light);
+export const notchTheme = dark;
 
 // Native Box-composed brand mark matching tempmail.best Header:
 // black rounded badge, white mail glyph, and restrained mail-accent dot.
