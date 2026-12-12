@@ -4,8 +4,8 @@ import { brandIconUri } from "./src/theme.ts";
 const manifest: BarManifest = {
   id: "tempmail",
   title: "TempMail.Best",
-  version: "0.1.0",
-  minAppVersion: "0.3.0",
+  version: "0.2.0",
+  minAppVersion: "0.4.1",
   category: "utilities",
   icon: brandIconUri(),
   description: "Create a temporary inbox, read incoming mail, and copy verification codes.",
@@ -19,6 +19,8 @@ const manifest: BarManifest = {
   refresh: "0",
   openMode: "window",
   windowStyle: "standard",
+  notch: true,
+  hideWhenEmpty: true,
   homepage: "https://github.com/miantiao-me/tempmail.bar",
   license: "Apache-2.0",
   permissions: { network: ["https://tempmail.best"] },
@@ -39,8 +41,29 @@ const manifest: BarManifest = {
       help: "Alert on new mail with the detected code",
       zh: { label: "新邮件通知", help: "收到新邮件时提醒，识别出的验证码直接显示在通知里" },
     },
+    {
+      name: "autoCopyCode",
+      type: "bool",
+      label: "Auto-copy verification codes",
+      default: false,
+      help: "Automatically copy detected verification codes to the clipboard when new mail arrives",
+      zh: {
+        label: "自动复制验证码",
+        help: "收到包含验证码的新邮件时自动复制到剪贴板",
+      },
+    },
+    {
+      name: "shortcut",
+      type: "shortcut",
+      label: "Quick inbox shortcut",
+      help: "Create an inbox and copy its address, or copy the latest code or active address",
+      zh: {
+        label: "快捷操作快捷键",
+        help: "创建邮箱并复制地址，已有邮箱时复制最新验证码或邮箱地址",
+      },
+    },
   ],
-  apis: ["app", "shell", "clipboard", "localStorage", "crypto", "auth", "notification"],
+  apis: ["app", "shell", "clipboard", "localStorage", "crypto", "auth", "notification", "shortcut"],
   docs: `Create a 10-minute or 1-hour temporary inbox from your menu bar — receive-only, with no API key required.
 
 How to use

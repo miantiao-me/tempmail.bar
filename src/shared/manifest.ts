@@ -1,6 +1,6 @@
 export interface BarInput {
   name: string;
-  type: "string" | "integer" | "number" | "bool" | "secret" | "file" | "select";
+  type: "string" | "integer" | "number" | "bool" | "secret" | "file" | "select" | "shortcut";
   label?: string;
   default?: string | number | boolean;
   placeholder?: string;
@@ -25,6 +25,8 @@ export interface BarManifest {
   openMode?: "flyout" | "dialog" | "window";
   windowStyle?: "standard" | "immersive";
   widget?: boolean;
+  notch?: boolean;
+  hideWhenEmpty?: boolean;
   homepage?: string;
   license?: string;
   permissions?: {
@@ -66,6 +68,8 @@ export function renderBar(manifest: BarManifest, script: string): string {
     ["open-mode", manifest.openMode],
     ["window-style", manifest.windowStyle],
     ["widget", manifest.widget ? "true" : undefined],
+    ["notch", manifest.notch ? "true" : undefined],
+    ["hide-when-empty", manifest.hideWhenEmpty ? "true" : undefined],
     ["homepage", manifest.homepage],
     ["license", manifest.license],
   ];

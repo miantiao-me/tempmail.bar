@@ -1,5 +1,5 @@
 import { errorText, readJSON, t, writeJSON, type Lang } from "./shared/kit.ts";
-import { ServiceError } from "./shared/service.ts";
+import { copyText, ServiceError } from "./shared/service.ts";
 import {
   codes,
   createMailbox,
@@ -47,7 +47,9 @@ export class MailModel {
   active = false;
   updatedAt = 0;
   notify = true;
-  private seen = new Map<string, Set<string>>();
+  autoCopyCode = false;
+  private seen?: Set<string>;
+  private bodyCodes = new Map<string, string>();
   private restored = false;
   private generation = 0;
   private readVersion = 0;
@@ -126,6 +128,7 @@ export class MailModel {
   }
   private planPoll(): void {
     if (!this.active) return;
+    this.syncClock();
     const delay =
       this.session && this.phase !== "save-error" && !this.authFailed
         ? Math.min(
@@ -139,18 +142,47 @@ export class MailModel {
       // Sandbox and preview hosts do not expose a scheduling backend.
     }
   }
+  syncClock(): void {
+    const notch = $metrix.outputs?.().notch;
+    const visible = this.expanded || notch === "compact" || notch === "expanded";
+    if (this.active && this.session && visible) {
+      this.clock ??= setInterval(() => {
+        this.tick();
+        $metrix.invalidate();
+      }, 1000);
+    } else if (this.clock !== null) {
+      clearInterval(this.clock);
+      this.clock = null;
+    }
+  }
   setExpanded(expanded: boolean): void {
     this.expanded = expanded;
-    if (this.clock) clearInterval(this.clock);
-    this.clock = expanded
-      ? setInterval(() => {
-          this.tick();
-          $metrix.invalidate();
-        }, 1000)
-      : null;
     this.tick();
     this.planPoll();
     if (expanded && Date.now() - this.updatedAt > 15_000) void this.refresh();
+  }
+  private codeFor(message: Message): string | undefined {
+    return (
+      codes([message.subject, message.preview].join("\n"))[0] ?? this.bodyCodes.get(message.id)
+    );
+  }
+  latestCode(): { code: string; message: Message } | null {
+    for (const message of this.messages) {
+      const code = this.codeFor(message);
+      if (code) return { code, message };
+    }
+    return null;
+  }
+  async handleShortcut(): Promise<void> {
+    this.restore();
+    this.tick();
+    if (this.busy) return;
+    if (!this.session) await this.create();
+    if (this.session) {
+      await copyText(this.latestCode()?.code ?? this.session.email, this.lang);
+      return;
+    }
+    await $metrix.panel?.open().catch(() => {});
   }
   stop(): void {
     this.active = false;
@@ -166,6 +198,8 @@ export class MailModel {
     this.pollAbort?.abort();
     this.detailAbort?.abort();
     this.session = null;
+    this.seen = undefined;
+    this.bodyCodes.clear();
     this.messages = [];
     this.detail = null;
     this.body = "";
@@ -235,6 +269,8 @@ export class MailModel {
       );
       if (generation !== this.generation || controller.signal.aborted) return;
       this.session = session;
+      this.seen = new Set();
+      this.bodyCodes.clear();
       this.retired = previous;
       this.messages = [];
       this.detail = null;
@@ -332,7 +368,25 @@ export class MailModel {
       if (generation !== this.generation || controller.signal.aborted) return;
       this.tick();
       if (session !== this.session) return;
-      this.announce(session.email, messages);
+      // A restored inbox starts with a silent baseline. A new inbox starts empty.
+      const known = this.seen;
+      const incoming = known ? messages.filter((item) => !known.has(item.id)).slice(0, 3) : [];
+      for (const message of incoming) {
+        if (this.codeFor(message)) continue;
+        try {
+          const detail = await getMessage(session, message.id, this.lang, controller.signal);
+          this.tick();
+          if (controller.signal.aborted || session !== this.session) return;
+          const code = codes(messageText(detail))[0];
+          if (code) this.bodyCodes.set(message.id, code);
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (error instanceof ServiceError && [401, 429].includes(error.status)) throw error;
+        }
+      }
+      this.seen = new Set(messages.map((message) => message.id));
+      for (const id of this.bodyCodes.keys()) if (!this.seen.has(id)) this.bodyCodes.delete(id);
+      this.announce(incoming);
       this.messages = messages;
       this.updatedAt = Date.now();
       this.error = "";
@@ -351,15 +405,18 @@ export class MailModel {
       }
     }
   }
-  // Notifies only mail that arrives after this mailbox was first listed.
-  private announce(email: string, messages: Message[]): void {
-    const known = this.seen.get(email);
-    this.seen.set(email, new Set(messages.map((message) => message.id)));
-    if (!known || !this.notify || typeof Notification === "undefined") return;
-    for (const message of messages.filter((item) => !known.has(item.id)).slice(0, 3)) {
-      const code = codes(`${message.subject ?? ""}\n${message.preview ?? ""}`)[0];
+  private announce(incoming: Message[]): void {
+    let revealed = false;
+    for (const message of incoming) {
+      const code = this.codeFor(message);
+      if (code && !revealed) {
+        revealed = true;
+        if (this.autoCopyCode) void copyText(code, this.lang);
+        void this.expandNotch();
+      }
+      if (!this.notify || typeof Notification === "undefined") continue;
       try {
-        new Notification(
+        const note = new Notification(
           code
             ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}`
             : message.subject || "TempMail.Best",
@@ -368,9 +425,23 @@ export class MailModel {
             tag: `tempmail-${message.id}`,
           },
         );
+        note.onclick = () => {
+          if (code) void copyText(code, this.lang);
+          else void this.readMessage(message.id);
+          void $metrix.panel?.open().catch(() => {});
+        };
       } catch {
         // Denied notifications must not break polling.
       }
+    }
+  }
+  private async expandNotch(): Promise<void> {
+    try {
+      if (await $metrix.caniuse("notch.setState")) {
+        await $metrix.notch?.setState("expanded", { durationMs: 10_000 });
+      }
+    } catch {
+      // The user can disable automatic expansion.
     }
   }
   async readMessage(id: string): Promise<void> {
@@ -403,6 +474,7 @@ export class MailModel {
       this.detail = detail;
       this.body = messageText(detail);
       this.candidateCodes = codes(`${detail.subject || ""}\n${this.body}`);
+      if (this.candidateCodes[0]) this.bodyCodes.set(id, this.candidateCodes[0]);
       this.readIds.add(id);
       this.remember();
     } catch (error) {

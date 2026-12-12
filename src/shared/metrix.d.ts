@@ -44,6 +44,7 @@ declare const $metrix: {
   caniuse(name: string): Promise<boolean>;
   system(command: "app.locale"): Promise<string>;
   invalidate(): void;
+  outputs?(): { notch?: string };
   schedule(delayMs: number | null): void;
   log(...args: unknown[]): void;
   openURL(url: string): void;
@@ -54,6 +55,19 @@ declare const $metrix: {
   openPath(path: string): void;
   showItemInFolder(path: string): void;
   beep(): void;
+  registerShortcut?: (accelerator: string) => Promise<void> | void;
+  unregisterShortcut?: (accelerator: string) => Promise<void> | void;
+  panel?: {
+    open(): Promise<unknown>;
+    close(): Promise<unknown>;
+    toggle(): Promise<unknown>;
+  };
+  notch?: {
+    setState(
+      state: "compact" | "minimal" | "expanded",
+      options?: { durationMs?: number },
+    ): Promise<void> | void;
+  };
   showOpenDialog(options?: unknown): Promise<string[]>;
   showSaveDialog(options?: unknown): Promise<string | null>;
   writeFile(

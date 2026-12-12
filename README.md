@@ -17,17 +17,21 @@ Create a 10-minute or 1-hour disposable [TempMail.Best](https://tempmail.best) i
 
 ## Install
 
-1. Requires **Metrix.Bar 0.3.0+**. Download [tempmail.bar](dist/tempmail.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
+1. Requires **Metrix.Bar 0.4.1+**. Download [tempmail.bar](dist/tempmail.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
 2. Open the TempMail.Best window, pick **10 minutes** or **1 hour**, and click **Create inbox**.
 
 ## Settings
 
-| Setting             | Default           | What it controls                                                                         |
-| ------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
-| **Language**        | Follow Metrix.Bar | Follow the app, English, or Simplified Chinese. Restart after changing the app language. |
-| **New mail alerts** | On                | Desktop notifications on new mail with detected codes in title                           |
+| Setting                          | Default           | What it controls                                                                         |
+| -------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| **Language**                     | Follow Metrix.Bar | Follow the app, English, or Simplified Chinese. Restart after changing the app language. |
+| **New mail alerts**              | On                | Desktop notifications on new mail with detected codes in title                           |
+| **Auto-copy verification codes** | Off               | Copy the newest code when several messages arrive together.                              |
+| **Quick inbox shortcut**         | Unassigned        | Create an inbox and copy its address, or copy the latest code or active address.         |
 
 ## Privacy & Limits
+
+- When a subject and preview contain no code, the dashboard checks the body of up to three new messages per refresh without marking them as read.
 
 - **Network**: Only connects to `https://tempmail.best`.
 - **Receive-only**: No sending, replies, forwarding, attachments, single-message deletion, or cross-device sync.

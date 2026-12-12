@@ -276,8 +276,7 @@ test("preserves verification links and renders messages as plain text", () => {
 });
 
 test("notifies only for mail arriving after the first list and includes the code", async () => {
-  const { MailModel } = await import("../src/state.ts");
-  const model = new MailModel();
+  const { model } = setup(JSON.stringify(session()));
   const sent: string[] = [];
   Object.assign(globalThis, {
     Notification: class {
@@ -286,18 +285,60 @@ test("notifies only for mail arriving after the first list and includes the code
       }
     },
   });
-  const announce = (
-    model as unknown as { announce(email: string, list: unknown[]): void }
-  ).announce.bind(model);
-  const message = (id: string, subject: string) => ({
-    id,
-    subject,
-    preview: "",
-    from: { name: "Bot" },
-    date: "",
-    to: "a@b",
-  });
-  announce("a@b", [message("1", "Welcome")]);
-  announce("a@b", [message("2", "Your code is 482913"), message("1", "Welcome")]);
+  const messages = [summary];
+  globalThis.fetch = async () => Response.json(messages);
+  await model.refresh();
+  messages.unshift({ ...summary, id: "2", subject: "Your code is 482913" });
+  await model.refresh();
   assert.deepEqual(sent, ["验证码 482913"]);
+});
+
+test("copies the new address and only the most recent incoming code, including body-only codes", async () => {
+  const { model } = setup();
+  const writeText = vi.fn(async (_value: string) => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  model.autoCopyCode = true;
+  globalThis.fetch = async (url) => {
+    const path = requestURL(url);
+    if (path.endsWith("domains"))
+      return Response.json({ domains: ["chuan.info"], defaultDomain: "chuan.info" });
+    if (path.endsWith("challenge"))
+      return Response.json({
+        success: true,
+        token: "fixture-challenge",
+        email,
+        expires: Date.now() + 60000,
+        challenge: { c: 1, s: 16, d: 1 },
+      });
+    if (path.endsWith("redeem")) return Response.json({ success: true, ...session() });
+    if (path.endsWith("/messages"))
+      return Response.json([summary, { ...summary, id: "older", subject: "Code 123456" }]);
+    return Response.json({ ...summary, text: "Verification code: 482913" });
+  };
+  await model.handleShortcut();
+  await model.refresh();
+  await model.refresh();
+  assert.deepEqual(writeText.mock.calls, [[email], ["482913"]]);
+  assert.equal(model.unread, 2);
+  assert.equal(model.latestCode()?.code, "482913");
+  assert.equal(model.body, "");
+  vi.unstubAllGlobals();
+});
+
+test("ticks the visible notch without rescheduling mail requests", () => {
+  vi.useFakeTimers();
+  const { model } = setup(JSON.stringify(session()));
+  const invalidate = vi.fn();
+  const schedule = vi.fn();
+  let notch = "compact";
+  Object.assign($metrix, { outputs: () => ({ notch }), invalidate, schedule });
+  model.syncClock();
+  vi.advanceTimersByTime(2000);
+  assert.equal(invalidate.mock.calls.length, 2);
+  assert.equal(schedule.mock.calls.length, 0);
+  notch = "";
+  model.syncClock();
+  vi.advanceTimersByTime(2000);
+  assert.equal(invalidate.mock.calls.length, 2);
+  model.stop();
 });

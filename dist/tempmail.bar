@@ -1,4 +1,4 @@
-<bar protocol-version="0" min-app-version="0.3.0" id="tempmail" title="TempMail.Best" version="0.1.0" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%235073ee%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
+<bar protocol-version="0" min-app-version="0.4.1" id="tempmail" title="TempMail.Best" version="0.2.0" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%235073ee%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" notch="true" hide-when-empty="true" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
   <locale lang="zh-Hans" title="TempMail.Best" description="创建临时收件箱、阅读来信并一键复制验证码。" />
   <permissions>
     <network origin="https://tempmail.best" />
@@ -15,6 +15,12 @@
     </input>
     <input name="notify" type="bool" label="New mail alerts" default="true" help="Alert on new mail with the detected code">
       <locale lang="zh-Hans" label="新邮件通知" help="收到新邮件时提醒，识别出的验证码直接显示在通知里" />
+    </input>
+    <input name="autoCopyCode" type="bool" label="Auto-copy verification codes" default="false" help="Automatically copy detected verification codes to the clipboard when new mail arrives">
+      <locale lang="zh-Hans" label="自动复制验证码" help="收到包含验证码的新邮件时自动复制到剪贴板" />
+    </input>
+    <input name="shortcut" type="shortcut" label="Quick inbox shortcut" help="Create an inbox and copy its address, or copy the latest code or active address">
+      <locale lang="zh-Hans" label="快捷操作快捷键" help="创建邮箱并复制地址，已有邮箱时复制最新验证码或邮箱地址" />
     </input>
   </inputs>
   <docs><![CDATA[Create a 10-minute or 1-hour temporary inbox from your menu bar — receive-only, with no API key required.
@@ -40,7 +46,7 @@ Privacy & limits
 - 邮箱会话安全保存在系统钥匙串中，邮件正文仅驻留内存。
 - 到期后自动停止轮询，删除或换新前均需二次确认。]]></locale>
   </docs>
-  <script apis="app shell clipboard localStorage crypto auth notification"><![CDATA[// src/shared/lang.ts
+  <script apis="app shell clipboard localStorage crypto auth notification shortcut"><![CDATA[// src/shared/lang.ts
 var appLanguage = "en";
 async function initLanguage() {
 	if (await $metrix.caniuse?.("app.locale")) {
@@ -443,7 +449,9 @@ var MailModel = class {
 	active = false;
 	updatedAt = 0;
 	notify = true;
-	seen = /* @__PURE__ */ new Map();
+	autoCopyCode = false;
+	seen;
+	bodyCodes = /* @__PURE__ */ new Map();
 	restored = false;
 	generation = 0;
 	readVersion = 0;
@@ -522,21 +530,53 @@ var MailModel = class {
 	}
 	planPoll() {
 		if (!this.active) return;
+		this.syncClock();
 		const delay = this.session && this.phase !== "save-error" && !this.authFailed ? Math.min(864e5, Math.max(this.expanded ? 15e3 : 6e4, this.blockedUntil - Date.now())) : null;
 		try {
 			$metrix.schedule(delay);
 		} catch {}
 	}
-	setExpanded(expanded) {
-		this.expanded = expanded;
-		if (this.clock) clearInterval(this.clock);
-		this.clock = expanded ? setInterval(() => {
+	syncClock() {
+		const notch = $metrix.outputs?.().notch;
+		const visible = this.expanded || notch === "compact" || notch === "expanded";
+		if (this.active && this.session && visible) this.clock ??= setInterval(() => {
 			this.tick();
 			$metrix.invalidate();
-		}, 1e3) : null;
+		}, 1e3);
+		else if (this.clock !== null) {
+			clearInterval(this.clock);
+			this.clock = null;
+		}
+	}
+	setExpanded(expanded) {
+		this.expanded = expanded;
 		this.tick();
 		this.planPoll();
 		if (expanded && Date.now() - this.updatedAt > 15e3) this.refresh();
+	}
+	codeFor(message) {
+		return codes([message.subject, message.preview].join("\n"))[0] ?? this.bodyCodes.get(message.id);
+	}
+	latestCode() {
+		for (const message of this.messages) {
+			const code = this.codeFor(message);
+			if (code) return {
+				code,
+				message
+			};
+		}
+		return null;
+	}
+	async handleShortcut() {
+		this.restore();
+		this.tick();
+		if (this.busy) return;
+		if (!this.session) await this.create();
+		if (this.session) {
+			await copyText(this.latestCode()?.code ?? this.session.email, this.lang);
+			return;
+		}
+		await $metrix.panel?.open().catch(() => {});
 	}
 	stop() {
 		this.active = false;
@@ -552,6 +592,8 @@ var MailModel = class {
 		this.pollAbort?.abort();
 		this.detailAbort?.abort();
 		this.session = null;
+		this.seen = void 0;
+		this.bodyCodes.clear();
 		this.messages = [];
 		this.detail = null;
 		this.body = "";
@@ -606,6 +648,8 @@ var MailModel = class {
 			});
 			if (generation !== this.generation || controller.signal.aborted) return;
 			this.session = session;
+			this.seen = /* @__PURE__ */ new Set();
+			this.bodyCodes.clear();
 			this.retired = previous;
 			this.messages = [];
 			this.detail = null;
@@ -685,7 +729,24 @@ var MailModel = class {
 			if (generation !== this.generation || controller.signal.aborted) return;
 			this.tick();
 			if (session !== this.session) return;
-			this.announce(session.email, messages);
+			const known = this.seen;
+			const incoming = known ? messages.filter((item) => !known.has(item.id)).slice(0, 3) : [];
+			for (const message of incoming) {
+				if (this.codeFor(message)) continue;
+				try {
+					const detail = await getMessage(session, message.id, this.lang, controller.signal);
+					this.tick();
+					if (controller.signal.aborted || session !== this.session) return;
+					const code = codes(messageText(detail))[0];
+					if (code) this.bodyCodes.set(message.id, code);
+				} catch (error) {
+					if (controller.signal.aborted) return;
+					if (error instanceof ServiceError && [401, 429].includes(error.status)) throw error;
+				}
+			}
+			this.seen = new Set(messages.map((message) => message.id));
+			for (const id of this.bodyCodes.keys()) if (!this.seen.has(id)) this.bodyCodes.delete(id);
+			this.announce(incoming);
 			this.messages = messages;
 			this.updatedAt = Date.now();
 			this.error = "";
@@ -702,19 +763,33 @@ var MailModel = class {
 			}
 		}
 	}
-	announce(email, messages) {
-		const known = this.seen.get(email);
-		this.seen.set(email, new Set(messages.map((message) => message.id)));
-		if (!known || !this.notify || typeof Notification === "undefined") return;
-		for (const message of messages.filter((item) => !known.has(item.id)).slice(0, 3)) {
-			const code = codes(`${message.subject ?? ""}\n${message.preview ?? ""}`)[0];
+	announce(incoming) {
+		let revealed = false;
+		for (const message of incoming) {
+			const code = this.codeFor(message);
+			if (code && !revealed) {
+				revealed = true;
+				if (this.autoCopyCode) copyText(code, this.lang);
+				this.expandNotch();
+			}
+			if (!this.notify || typeof Notification === "undefined") continue;
 			try {
-				new Notification(code ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}` : message.subject || "TempMail.Best", {
+				const note = new Notification(code ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}` : message.subject || "TempMail.Best", {
 					body: message.from?.name || message.from?.address || "",
 					tag: `tempmail-${message.id}`
 				});
+				note.onclick = () => {
+					if (code) copyText(code, this.lang);
+					else this.readMessage(message.id);
+					$metrix.panel?.open().catch(() => {});
+				};
 			} catch {}
 		}
+	}
+	async expandNotch() {
+		try {
+			if (await $metrix.caniuse("notch.setState")) await $metrix.notch?.setState("expanded", { durationMs: 1e4 });
+		} catch {}
 	}
 	async readMessage(id) {
 		this.tick();
@@ -741,6 +816,7 @@ var MailModel = class {
 			this.detail = detail;
 			this.body = messageText(detail);
 			this.candidateCodes = codes(`${detail.subject || ""}\n${this.body}`);
+			if (this.candidateCodes[0]) this.bodyCodes.set(id, this.candidateCodes[0]);
 			this.readIds.add(id);
 			this.remember();
 		} catch (error) {
@@ -897,15 +973,6 @@ function status() {
 		colorClass
 	};
 }
-function latestCode() {
-	const message = model.messages[0];
-	if (!message) return null;
-	const code = codes(`${message.subject ?? ""}\n${message.preview ?? ""}`)[0];
-	return code ? {
-		code,
-		message
-	} : null;
-}
 function topHeader() {
 	const st = status();
 	return h("Row", { tw: "items-center gap-2.5 px-4 pt-3 pb-2.5 shrink-0" }, brandMark(28), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[14.5px] font-semibold leading-tight truncate text-text" }), T(st.text, { tw: `text-[11.5px] tabular-nums truncate ${st.colorClass}` })), iconButton("refresh", () => void model.refresh(), {
@@ -923,7 +990,7 @@ function capsule() {
 	const session = model.session;
 	const ratio = ttlRatio();
 	const barColor = ttlColor(ratio);
-	const found = latestCode();
+	const found = model.latestCode();
 	const copyLabel = label("复制邮箱地址", "Copy email address");
 	return h("Column", { tw: "px-4 pb-3 gap-2.5 shrink-0" }, h("ButtonBase", {
 		label: copyLabel,
@@ -1098,33 +1165,119 @@ function view(width = 720) {
 		})
 	]);
 }
+function notchView() {
+	const session = model.session;
+	const found = model.latestCode();
+	if (!session) return { expanded: h("Row", { tw: "items-center gap-3 px-4 py-3" }, brandMark(24), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }), T(label("当前没有活跃临时邮箱", "No active temporary inbox"), { tw: "text-[11px] text-[#ffffff99] truncate" })), h("Button", {
+		text: label("创建邮箱", "Create inbox"),
+		disabled: !model.active || model.busy,
+		onClick: () => void model.create()
+	})) };
+	const accent = ttlColor(ttlRatio());
+	const countdown = clock(model.remaining);
+	const rightLabel = found?.code ?? label(`${model.unread} 未读`, `${model.unread} new`);
+	return {
+		activity: {
+			id: String(session.expiresAt),
+			expiresAt: session.expiresAt
+		},
+		compact: {
+			leading: h("Row", { tw: "items-center gap-1.5" }, Icon("mail", 13, accent), T(countdown, { tw: "font-mono text-[11.5px] font-semibold tabular-nums text-[#ffffff]" })),
+			trailing: h("Row", { tw: "items-center gap-1" }, found ? Icon("key", 12, MAIL_ACCENT) : null, T(rightLabel, { tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${MAIL_ACCENT}]` : "text-[#ffffffcc]"}` }))
+		},
+		expanded: h("Column", { tw: "gap-2.5 px-4 py-3" }, h("Row", { tw: "items-center gap-2.5 min-w-0" }, brandMark(22), h("ButtonBase", {
+			label: label("复制邮箱地址", "Copy email address"),
+			tw: "flex-1 min-w-0 cursor-pointer",
+			onClick: () => void copyText(session.email, model.lang)
+		}, h("Column", { tw: "min-w-0 gap-0.5" }, T(session.email, { tw: "font-mono text-[12.5px] font-medium text-[#ffffff] truncate" }), T(`${label(`剩 ${countdown}`, `${countdown} left`)}${model.unread ? label(` · ${model.unread} 封未读`, ` · ${model.unread} unread`) : ""}`, { tw: "text-[11px] tabular-nums text-[#ffffff99] truncate" }))), iconButton("refresh", () => void model.refresh(), {
+			tooltip: label("刷新收件箱", "Refresh inbox"),
+			disabled: model.loading || model.busy
+		})), found ? h("Row", {
+			background: MAIL_ACCENT_MUTED,
+			borderWidth: 1,
+			borderColor: MAIL_ACCENT_BORDER,
+			radius: 10,
+			tw: "items-center gap-2.5 px-3 py-2 min-w-0"
+		}, Icon("key", 14, MAIL_ACCENT), T(found.code, { tw: `font-mono text-[18px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]` }), T(found.message.from?.name || found.message.from?.address || "TempMail", { tw: "flex-1 min-w-0 text-[11px] text-[#ffffffb3] truncate" }), h("ButtonBase", {
+			label: `${label("复制验证码", "Copy code")} ${found.code}`,
+			background: MAIL_ACCENT,
+			radius: 7,
+			tw: "px-2.5 py-1 shrink-0 cursor-pointer",
+			onClick: () => void copyText(found.code, model.lang)
+		}, T(label("复制", "Copy"), { tw: "text-[11.5px] font-semibold text-[#ffffff]" }))) : null)
+	};
+}
 // src/index.ts
-async function scheduled(env) {
+var desiredShortcut = "";
+var registeredShortcut = "";
+var syncingShortcut = false;
+async function syncShortcut(next) {
+	desiredShortcut = next.trim();
+	if (syncingShortcut || !$metrix.registerShortcut) return;
+	syncingShortcut = true;
+	try {
+		while (registeredShortcut !== desiredShortcut) {
+			if (registeredShortcut) {
+				await $metrix.unregisterShortcut?.(registeredShortcut);
+				registeredShortcut = "";
+			}
+			const target = desiredShortcut;
+			if (!target) break;
+			try {
+				await $metrix.registerShortcut(target);
+				registeredShortcut = target;
+			} catch {
+				if (target === desiredShortcut) break;
+			}
+		}
+	} catch {} finally {
+		syncingShortcut = false;
+	}
+}
+function syncInputs(env) {
 	model.lang = langOf(env);
 	model.notify = env.inputs.notify !== false;
+	model.autoCopyCode = env.inputs.autoCopyCode === true;
+	syncShortcut(typeof env.inputs.shortcut === "string" ? env.inputs.shortcut : "");
+}
+async function scheduled(env) {
+	syncInputs(env);
 	model.restore();
 	await model.refresh();
 }
 function render(env) {
-	model.lang = langOf(env);
+	syncInputs(env);
 	model.restore();
+	const hasSession = Boolean(model.session);
 	return {
-		tray: {
+		tray: hasSession || model.error ? {
 			icon: "ri:mail-line",
-			title: model.unread ? String(model.unread) : "",
+			title: model.unread ? String(model.unread) : hasSession ? clock(model.remaining) : "",
 			tooltip: "TempMail.Best",
 			error: model.error || void 0
+		} : {
+			title: "",
+			tooltip: "TempMail.Best"
 		},
-		panel: view(env.viewport?.width)
+		panel: view(env.viewport?.width),
+		notch: notchView()
 	};
 }
 async function event(name, payload) {
+	if (name === "shortcut") {
+		await model.handleShortcut();
+		return;
+	}
+	if (name === "outputs") model.syncClock();
 	if (name !== "lifecycle") return;
 	if (payload?.type === "start") {
 		await initLanguage();
 		model.activate();
 	}
-	if (payload?.type === "stop") model.stop();
+	if (payload?.type === "stop") {
+		model.stop();
+		await syncShortcut("");
+	}
 	if (payload?.type === "expand") model.setExpanded(true);
 	if (payload?.type === "collapse") model.setExpanded(false);
 }

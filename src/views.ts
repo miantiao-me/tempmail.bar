@@ -1,6 +1,6 @@
 import { T, ago, h, Icon, t, when, type Child, type IconName, type VNode } from "./shared/kit.ts";
 import { copyText } from "./shared/service.ts";
-import { codes, textPage, type Lifetime, type Message } from "./api.ts";
+import { textPage, type Lifetime, type Message } from "./api.ts";
 import { model as m, type Phase } from "./state.ts";
 import {
   brandMark,
@@ -54,7 +54,7 @@ function durations(): VNode {
   });
 }
 
-function clock(seconds: number): string {
+export function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)
     .toString()
     .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
@@ -104,14 +104,6 @@ function status(): { text: string; colorClass: string } {
   };
 }
 
-// The newest message's code, read from its subject and preview without fetching the body.
-function latestCode(): { code: string; message: Message } | null {
-  const message = m.messages[0];
-  if (!message) return null;
-  const code = codes(`${message.subject ?? ""}\n${message.preview ?? ""}`)[0];
-  return code ? { code, message } : null;
-}
-
 function topHeader(): VNode {
   const st = status();
   return h(
@@ -147,7 +139,7 @@ function capsule(): VNode {
   const session = m.session!;
   const ratio = ttlRatio();
   const barColor = ttlColor(ratio);
-  const found = latestCode();
+  const found = m.latestCode();
   const copyLabel = label("复制邮箱地址", "Copy email address");
   return h(
     "Column",
@@ -540,4 +532,118 @@ export function view(width = 720): VNode {
     },
     ...content,
   );
+}
+
+export function notchView() {
+  const session = m.session;
+  const found = m.latestCode();
+  if (!session) {
+    return {
+      expanded: h(
+        "Row",
+        { tw: "items-center gap-3 px-4 py-3" },
+        brandMark(24),
+        h(
+          "Column",
+          { tw: "flex-1 min-w-0 gap-0.5" },
+          T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }),
+          T(label("当前没有活跃临时邮箱", "No active temporary inbox"), {
+            tw: "text-[11px] text-[#ffffff99] truncate",
+          }),
+        ),
+        h("Button", {
+          text: label("创建邮箱", "Create inbox"),
+          disabled: !m.active || m.busy,
+          onClick: () => void m.create(),
+        }),
+      ),
+    };
+  }
+
+  const ratio = ttlRatio();
+  const accent = ttlColor(ratio);
+  const countdown = clock(m.remaining);
+  const rightLabel = found?.code ?? label(`${m.unread} 未读`, `${m.unread} new`);
+
+  return {
+    activity: { id: String(session.expiresAt), expiresAt: session.expiresAt },
+    compact: {
+      leading: h(
+        "Row",
+        { tw: "items-center gap-1.5" },
+        Icon("mail", 13, accent),
+        T(countdown, { tw: "font-mono text-[11.5px] font-semibold tabular-nums text-[#ffffff]" }),
+      ),
+      trailing: h(
+        "Row",
+        { tw: "items-center gap-1" },
+        found ? Icon("key", 12, MAIL_ACCENT) : null,
+        T(rightLabel, {
+          tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${MAIL_ACCENT}]` : "text-[#ffffffcc]"}`,
+        }),
+      ),
+    },
+    expanded: h(
+      "Column",
+      { tw: "gap-2.5 px-4 py-3" },
+      h(
+        "Row",
+        { tw: "items-center gap-2.5 min-w-0" },
+        brandMark(22),
+        h(
+          "ButtonBase",
+          {
+            label: label("复制邮箱地址", "Copy email address"),
+            tw: "flex-1 min-w-0 cursor-pointer",
+            onClick: () => void copyText(session.email, m.lang),
+          },
+          h(
+            "Column",
+            { tw: "min-w-0 gap-0.5" },
+            T(session.email, {
+              tw: "font-mono text-[12.5px] font-medium text-[#ffffff] truncate",
+            }),
+            T(
+              `${label(`剩 ${countdown}`, `${countdown} left`)}${m.unread ? label(` · ${m.unread} 封未读`, ` · ${m.unread} unread`) : ""}`,
+              { tw: "text-[11px] tabular-nums text-[#ffffff99] truncate" },
+            ),
+          ),
+        ),
+        iconButton("refresh", () => void m.refresh(), {
+          tooltip: label("刷新收件箱", "Refresh inbox"),
+          disabled: m.loading || m.busy,
+        }),
+      ),
+      found
+        ? h(
+            "Row",
+            {
+              background: MAIL_ACCENT_MUTED,
+              borderWidth: 1,
+              borderColor: MAIL_ACCENT_BORDER,
+              radius: 10,
+              tw: "items-center gap-2.5 px-3 py-2 min-w-0",
+            },
+            Icon("key", 14, MAIL_ACCENT),
+            T(found.code, {
+              tw: `font-mono text-[18px] font-semibold tabular-nums shrink-0 text-[${MAIL_ACCENT}]`,
+            }),
+            T(found.message.from?.name || found.message.from?.address || "TempMail", {
+              tw: "flex-1 min-w-0 text-[11px] text-[#ffffffb3] truncate",
+            }),
+            h(
+              "ButtonBase",
+              {
+                label: `${label("复制验证码", "Copy code")} ${found.code}`,
+                background: MAIL_ACCENT,
+                radius: 7,
+                tw: "px-2.5 py-1 shrink-0 cursor-pointer",
+                onClick: () => void copyText(found.code, m.lang),
+              },
+              T(label("复制", "Copy"), { tw: "text-[11.5px] font-semibold text-[#ffffff]" }),
+            ),
+          )
+        : null,
+    ),
+  };
 }
