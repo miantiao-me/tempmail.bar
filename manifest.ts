@@ -4,7 +4,7 @@ import { brandIconUri } from "./src/theme.ts";
 const manifest: BarManifest = {
   id: "tempmail",
   title: "TempMail.Best",
-  version: "0.2.0",
+  version: "0.3.0",
   minAppVersion: "0.4.1",
   category: "utilities",
   icon: brandIconUri(),
