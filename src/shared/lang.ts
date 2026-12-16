@@ -10,13 +10,34 @@ export interface Env {
   };
 }
 
-let appLanguage: Lang = "en";
+const zhLocale = /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i;
+
+export function detectLang(locale?: string): Lang {
+  const value =
+    locale ??
+    (typeof navigator === "object" && typeof navigator.language === "string"
+      ? navigator.language
+      : "");
+  return zhLocale.test(value) ? "zh" : "en";
+}
+
+let appLanguage: Lang = detectLang();
 
 export async function initLanguage(): Promise<void> {
-  if (await $metrix.caniuse?.("app.locale")) {
-    const locale = await $metrix.system("app.locale");
-    appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
+  const supported = await $metrix.caniuse?.("app.locale").catch(() => false);
+  if (!supported) {
+    appLanguage = detectLang();
+    return;
   }
+  try {
+    appLanguage = detectLang(await $metrix.system("app.locale"));
+  } catch {
+    appLanguage = detectLang();
+  }
+}
+
+export function defaultLang(): Lang {
+  return appLanguage;
 }
 
 export function langOf(env: Env): Lang {

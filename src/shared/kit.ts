@@ -2,7 +2,7 @@ import { ICON_NAMES, type IconName } from "./icons.ts";
 
 export type { IconName };
 export type { Lang, Env } from "./lang.ts";
-export { langOf, t } from "./lang.ts";
+export { defaultLang, detectLang, langOf, t } from "./lang.ts";
 export { ago, when } from "./format.ts";
 export { readJSON, writeJSON } from "./storage.ts";
 

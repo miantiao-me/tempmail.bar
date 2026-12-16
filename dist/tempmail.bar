@@ -1,4 +1,4 @@
-<bar protocol-version="0" min-app-version="0.4.1" id="tempmail" title="TempMail.Best" version="0.3.0" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%234062e7%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" notch="true" hide-when-empty="true" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
+<bar protocol-version="0" min-app-version="0.4.7" id="tempmail" title="TempMail.Best" version="0.3.1" description="Create a temporary inbox, read incoming mail, and copy verification codes." icon="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2222%22%20height%3D%2222%22%20rx%3D%226%22%20fill%3D%22%2309090b%22%20stroke%3D%22%2327272a%22%20stroke-width%3D%221%22%2F%3E%3Cg%20transform%3D%22translate(5%205)%20scale(0.583)%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M3%203h18a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1m17%204.238l-7.928%207.1L4%207.216V19h16zM4.511%205l7.55%206.662L19.502%205z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2219.5%22%20cy%3D%2219.5%22%20r%3D%223%22%20fill%3D%22%234062e7%22%20stroke%3D%22%2309090b%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fsvg%3E" category="utilities" refresh="0" material="solid" open-mode="window" window-style="standard" notch="true" hide-when-empty="true" homepage="https://github.com/miantiao-me/tempmail.bar" license="Apache-2.0">
   <locale lang="zh-Hans" title="TempMail.Best" description="创建临时收件箱、阅读来信并一键复制验证码。" />
   <permissions>
     <network origin="https://tempmail.best" />
@@ -46,22 +46,7 @@ Privacy & limits
 - 邮箱会话安全保存在系统钥匙串中，邮件正文仅驻留内存。
 - 到期后自动停止轮询，删除或换新前均需二次确认。]]></locale>
   </docs>
-  <script apis="app match-media shell clipboard localStorage crypto auth notification shortcut"><![CDATA[// src/shared/lang.ts
-var appLanguage = "en";
-async function initLanguage() {
-	if (await $metrix.caniuse?.("app.locale")) {
-		const locale = await $metrix.system("app.locale");
-		appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
-	}
-}
-function langOf(env) {
-	const language = env.inputs.lang;
-	return language === "zh" || language === "en" ? language : appLanguage;
-}
-function t(lang, zh, en) {
-	return lang === "zh" ? zh : en;
-}
-// src/shared/icons.ts
+  <script apis="app match-media shell clipboard localStorage crypto notification shortcut"><![CDATA[// src/shared/icons.ts
 var ICON_NAMES = {
 	mail: "ri:mail-line",
 	refresh: "ri:refresh-line",
@@ -74,9 +59,37 @@ var ICON_NAMES = {
 	prev: "ri:skip-back-fill",
 	next: "ri:skip-forward-fill"
 };
+// src/shared/lang.ts
+var zhLocale = /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i;
+function detectLang(locale) {
+	const value = locale ?? (typeof navigator === "object" && typeof navigator.language === "string" ? navigator.language : "");
+	return zhLocale.test(value) ? "zh" : "en";
+}
+var appLanguage = detectLang();
+async function initLanguage() {
+	if (!await $metrix.caniuse?.("app.locale").catch(() => false)) {
+		appLanguage = detectLang();
+		return;
+	}
+	try {
+		appLanguage = detectLang(await $metrix.system("app.locale"));
+	} catch {
+		appLanguage = detectLang();
+	}
+}
+function defaultLang() {
+	return appLanguage;
+}
+function langOf(env) {
+	const language = env.inputs.lang;
+	return language === "zh" || language === "en" ? language : appLanguage;
+}
+function t(lang, zh, en) {
+	return lang === "zh" ? zh : en;
+}
 // src/shared/format.ts
 function ago(ts, lang) {
-	if (!ts) return t(lang, "从未", "never");
+	if (!Number.isFinite(ts) || ts <= 0) return "—";
 	const seconds = Math.round((ts - Date.now()) / 1e3);
 	const abs = Math.abs(seconds);
 	const later = seconds > 0;
@@ -156,6 +169,69 @@ function errorText(error) {
 	if (error instanceof Error) return error.message;
 	return String(error);
 }
+// src/pow.ts
+function prng(seed, length) {
+	let state = 2166136261;
+	for (let i = 0; i < seed.length; i++) {
+		state ^= seed.charCodeAt(i);
+		state += (state << 1) + (state << 4) + (state << 7) + (state << 8) + (state << 24);
+	}
+	state >>>= 0;
+	let result = "";
+	while (result.length < length) {
+		state ^= state << 13;
+		state ^= state >>> 17;
+		state ^= state << 5;
+		state >>>= 0;
+		result += state.toString(16).padStart(8, "0");
+	}
+	return result.slice(0, length);
+}
+async function solveChallenge(value, options) {
+	const lang = options.lang ?? "en";
+	const response = value;
+	if (!response || response.format !== void 0 && response.format !== 1 || Object.hasOwn(response, "instrumentation")) throw new Error(t(lang, "暂不支持此计算挑战", "Unsupported challenge"));
+	const { c, s, d } = response.challenge ?? {};
+	if (typeof response.token !== "string" || ![
+		c,
+		s,
+		d
+	].every(Number.isInteger) || c < 1 || c > 1e3 || s < 1 || s > 256 || d < 1 || d > 16 || !Number.isFinite(response.expires)) throw new Error(t(lang, "计算挑战格式无效", "Invalid challenge"));
+	const deadline = Math.min(response.expires, Date.now() + (options.budgetMs ?? 24e4));
+	const encoder = new TextEncoder();
+	const solutions = Array.from({ length: c }, () => 0);
+	let next = 0;
+	let done = 0;
+	let failed = false;
+	const check = () => {
+		options.signal.throwIfAborted();
+		if (failed) throw new Error(t(lang, "计算已停止", "Stopped"));
+		if (Date.now() >= deadline) throw new Error(t(lang, "计算挑战已过期或超时，请重试", "Challenge expired or timed out"));
+	};
+	try {
+		await Promise.all(Array.from({ length: Math.min(8, c) }, async () => {
+			while (next < c) {
+				const index = next++;
+				const salt = prng(`${response.token}${index + 1}`, s);
+				const target = Array.from(prng(`${response.token}${index + 1}d`, d), (digit) => Number.parseInt(digit, 16));
+				for (let nonce = 0; nonce < Number.MAX_SAFE_INTEGER; nonce++) {
+					check();
+					const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`${salt}${nonce}`)));
+					if (target.every((digit, i) => (digest[i >> 1] >> (i % 2 ? 0 : 4) & 15) === digit)) {
+						check();
+						solutions[index] = nonce;
+						options.onProgress?.(++done / c);
+						break;
+					}
+				}
+			}
+		}));
+		return solutions;
+	} catch (error) {
+		failed = true;
+		throw error;
+	}
+}
 // src/shared/http.ts
 async function fetchWithTimeout(url, init = {}, timeoutMs = 12e3) {
 	init.signal?.throwIfAborted();
@@ -224,69 +300,6 @@ async function copyText(value, lang) {
 		$metrix.toast(t(lang, "已复制", "Copied"));
 	} catch {
 		$metrix.toast(t(lang, "复制失败，请重试", "Copy failed; try again"));
-	}
-}
-// src/pow.ts
-function prng(seed, length) {
-	let state = 2166136261;
-	for (let i = 0; i < seed.length; i++) {
-		state ^= seed.charCodeAt(i);
-		state += (state << 1) + (state << 4) + (state << 7) + (state << 8) + (state << 24);
-	}
-	state >>>= 0;
-	let result = "";
-	while (result.length < length) {
-		state ^= state << 13;
-		state ^= state >>> 17;
-		state ^= state << 5;
-		state >>>= 0;
-		result += state.toString(16).padStart(8, "0");
-	}
-	return result.slice(0, length);
-}
-async function solveChallenge(value, options) {
-	const lang = options.lang ?? "en";
-	const response = value;
-	if (!response || response.format !== void 0 && response.format !== 1 || Object.hasOwn(response, "instrumentation")) throw new Error(t(lang, "暂不支持此计算挑战", "Unsupported challenge"));
-	const { c, s, d } = response.challenge ?? {};
-	if (typeof response.token !== "string" || ![
-		c,
-		s,
-		d
-	].every(Number.isInteger) || c < 1 || c > 1e3 || s < 1 || s > 256 || d < 1 || d > 16 || !Number.isFinite(response.expires)) throw new Error(t(lang, "计算挑战格式无效", "Invalid challenge"));
-	const deadline = Math.min(response.expires, Date.now() + (options.budgetMs ?? 24e4));
-	const encoder = new TextEncoder();
-	const solutions = Array.from({ length: c }, () => 0);
-	let next = 0;
-	let done = 0;
-	let failed = false;
-	const check = () => {
-		options.signal.throwIfAborted();
-		if (failed) throw new Error(t(lang, "计算已停止", "Stopped"));
-		if (Date.now() >= deadline) throw new Error(t(lang, "计算挑战已过期或超时，请重试", "Challenge expired or timed out"));
-	};
-	try {
-		await Promise.all(Array.from({ length: Math.min(8, c) }, async () => {
-			while (next < c) {
-				const index = next++;
-				const salt = prng(`${response.token}${index + 1}`, s);
-				const target = Array.from(prng(`${response.token}${index + 1}d`, d), (digit) => Number.parseInt(digit, 16));
-				for (let nonce = 0; nonce < Number.MAX_SAFE_INTEGER; nonce++) {
-					check();
-					const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`${salt}${nonce}`)));
-					if (target.every((digit, i) => (digest[i >> 1] >> (i % 2 ? 0 : 4) & 15) === digit)) {
-						check();
-						solutions[index] = nonce;
-						options.onProgress?.(++done / c);
-						break;
-					}
-				}
-			}
-		}));
-		return solutions;
-	} catch (error) {
-		failed = true;
-		throw error;
 	}
 }
 // src/api.ts
@@ -429,8 +442,13 @@ function textPage(text, page) {
 // src/state.ts
 var STORAGE = "tempmail:mailbox:v1";
 var SECRET = "mailboxToken";
+var MAX_ALERTS = 30;
+function shorten(text, limit) {
+	if (text.length <= limit) return text;
+	return text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
 var MailModel = class {
-	lang = "zh";
+	lang = defaultLang();
 	lifetime = "10m";
 	session = null;
 	phase = "idle";
@@ -454,6 +472,7 @@ var MailModel = class {
 	autoCopyCode = false;
 	seen;
 	bodyCodes = /* @__PURE__ */ new Map();
+	alerts = /* @__PURE__ */ new Map();
 	restored = false;
 	generation = 0;
 	readVersion = 0;
@@ -465,7 +484,9 @@ var MailModel = class {
 	createAbort = null;
 	pollAbort = null;
 	detailAbort = null;
+	deleteAbort = null;
 	clock = null;
+	clockMs = 0;
 	secretJob = Promise.resolve();
 	changeSecret(operation) {
 		const job = this.secretJob.then(operation);
@@ -486,6 +507,24 @@ var MailModel = class {
 	}
 	get remaining() {
 		return this.session ? Math.max(0, Math.ceil((this.session.expiresAt - Date.now()) / 1e3)) : 0;
+	}
+	get liveClock() {
+		const notch = $metrix.platform === "linux" ? "" : $metrix.outputs?.().notch;
+		return this.expanded || notch === "compact" || notch === "expanded";
+	}
+	setNotify(enabled) {
+		this.notify = enabled;
+		if (!enabled) this.clearAlerts();
+	}
+	dismissAlert(tag) {
+		this.alerts.get(tag)?.note.close?.();
+		this.alerts.delete(tag);
+	}
+	dismissMessageAlerts(messageId) {
+		for (const [tag, entry] of this.alerts) if (entry.messageId === messageId) this.dismissAlert(tag);
+	}
+	clearAlerts() {
+		for (const tag of this.alerts.keys()) this.dismissAlert(tag);
 	}
 	restore() {
 		if (this.restored) return;
@@ -539,15 +578,23 @@ var MailModel = class {
 		} catch {}
 	}
 	syncClock() {
-		const notch = $metrix.outputs?.().notch;
-		const visible = this.expanded || notch === "compact" || notch === "expanded";
-		if (this.active && this.session && visible) this.clock ??= setInterval(() => {
-			this.tick();
-			$metrix.invalidate();
-		}, 1e3);
-		else if (this.clock !== null) {
+		if (this.active && this.session) {
+			const interval = this.liveClock ? 1e3 : 3e4;
+			if (this.clock !== null && this.clockMs !== interval) {
+				clearInterval(this.clock);
+				this.clock = null;
+			}
+			if (this.clock === null) {
+				this.clockMs = interval;
+				this.clock = setInterval(() => {
+					this.tick();
+					$metrix.invalidate();
+				}, interval);
+			}
+		} else if (this.clock !== null) {
 			clearInterval(this.clock);
 			this.clock = null;
+			this.clockMs = 0;
 		}
 	}
 	setExpanded(expanded) {
@@ -586,13 +633,18 @@ var MailModel = class {
 		this.createAbort?.abort();
 		this.pollAbort?.abort();
 		this.detailAbort?.abort();
-		if (this.clock) clearInterval(this.clock);
+		this.deleteAbort?.abort();
+		this.deleteAbort = null;
+		this.clearAlerts();
+		if (this.clock !== null) clearInterval(this.clock);
 		this.clock = null;
+		this.clockMs = 0;
 	}
 	forget(phase) {
 		this.generation++;
 		this.pollAbort?.abort();
 		this.detailAbort?.abort();
+		this.clearAlerts();
 		this.session = null;
 		this.confirm = "";
 		this.seen = void 0;
@@ -650,6 +702,7 @@ var MailModel = class {
 				}
 			});
 			if (generation !== this.generation || controller.signal.aborted) return;
+			this.clearAlerts();
 			this.session = session;
 			this.seen = /* @__PURE__ */ new Set();
 			this.bodyCodes.clear();
@@ -691,10 +744,16 @@ var MailModel = class {
 			this.error = "";
 			const retired = this.retired;
 			this.retired = null;
-			if (retired) try {
-				await deleteMailbox(retired, this.lang);
-			} catch {
-				this.error = t(this.lang, "旧邮箱将按原时间到期", "Previous inbox will expire at its original time");
+			if (retired) {
+				const controller = new AbortController();
+				this.deleteAbort = controller;
+				try {
+					await deleteMailbox(retired, this.lang, controller.signal);
+				} catch {
+					if (!controller.signal.aborted && generation === this.generation) this.error = t(this.lang, "旧邮箱将按原时间到期", "Previous inbox will expire at its original time");
+				} finally {
+					if (this.deleteAbort === controller) this.deleteAbort = null;
+				}
 			}
 		} catch {
 			if (generation === this.generation) {
@@ -733,8 +792,8 @@ var MailModel = class {
 			this.tick();
 			if (session !== this.session) return;
 			const known = this.seen;
-			const incoming = known ? messages.filter((item) => !known.has(item.id)).slice(0, 3) : [];
-			for (const message of incoming) {
+			const incoming = known ? messages.filter((item) => !known.has(item.id)) : [];
+			for (const message of incoming.slice(0, 3)) {
 				if (this.codeFor(message)) continue;
 				try {
 					const detail = await getMessage(session, message.id, this.lang, controller.signal);
@@ -749,13 +808,14 @@ var MailModel = class {
 			}
 			this.seen = new Set(messages.map((message) => message.id));
 			for (const id of this.bodyCodes.keys()) if (!this.seen.has(id)) this.bodyCodes.delete(id);
-			this.announce(incoming);
+			for (const [tag, entry] of this.alerts) if (!this.seen.has(entry.messageId)) this.dismissAlert(tag);
 			this.messages = messages;
 			this.updatedAt = Date.now();
 			this.error = "";
 			this.authFailed = false;
 			this.readIds = new Set([...this.readIds].filter((id) => messages.some((message) => message.id === id)));
 			this.remember();
+			this.announce(incoming);
 		} catch (error) {
 			if (generation === this.generation && !controller.signal.aborted) this.failure(error);
 		} finally {
@@ -767,31 +827,49 @@ var MailModel = class {
 		}
 	}
 	announce(incoming) {
-		let revealed = false;
-		for (const message of incoming) {
-			const code = this.codeFor(message);
-			if (code && !revealed) {
-				revealed = true;
-				if (this.autoCopyCode) copyText(code, this.lang);
-				this.expandNotch();
-			}
-			if (!this.notify || typeof Notification === "undefined") continue;
-			try {
-				const note = new Notification(code ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}` : message.subject || "TempMail.Best", {
-					body: message.from?.name || message.from?.address || "",
-					tag: `tempmail-${message.id}`
-				});
-				note.onclick = () => {
-					if (code) copyText(code, this.lang);
-					else this.readMessage(message.id);
-					$metrix.panel?.open().catch(() => {});
-				};
-			} catch {}
+		if (!incoming.length) return;
+		const featured = incoming.find((item) => this.codeFor(item)) ?? incoming[0];
+		const code = this.codeFor(featured);
+		if (code) {
+			if (this.autoCopyCode) copyText(code, this.lang);
+			this.expandNotch();
 		}
+		if (!this.notify || typeof Notification !== "function") return;
+		const summary = code ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}` : featured.subject || "TempMail.Best";
+		const title = shorten([incoming.length > 1 ? this.lang === "zh" ? `${incoming.length} 封新邮件` : `${incoming.length} new messages` : "", summary].filter(Boolean).join(" · ").replace(/\s+/g, " "), 63);
+		const body = (featured.from?.name || featured.from?.address || "").replace(/\s+/g, " ").trim();
+		const tag = `tempmail-${featured.id}`;
+		try {
+			this.dismissAlert(tag);
+			if (this.alerts.size >= MAX_ALERTS) this.dismissAlert(this.alerts.keys().next().value);
+			const note = new Notification(title, {
+				body,
+				tag
+			});
+			note.onclick = () => void this.openNotification(tag);
+			this.alerts.set(tag, {
+				note,
+				messageId: featured.id,
+				code
+			});
+		} catch {}
+	}
+	async openNotification(tag) {
+		const alert = this.alerts.get(tag);
+		if (!alert) return;
+		try {
+			await $metrix.panel?.open();
+		} catch {
+			return;
+		}
+		this.dismissAlert(tag);
+		if (alert.code) copyText(alert.code, this.lang);
+		await this.readMessage(alert.messageId);
 	}
 	async expandNotch() {
+		if ($metrix.platform === "linux") return;
 		try {
-			if (await $metrix.caniuse("notch.setState")) await $metrix.notch?.setState("expanded", { durationMs: 1e4 });
+			if (await $metrix.caniuse?.("notch.setState")) await $metrix.notch?.setState("expanded", { durationMs: 1e4 });
 		} catch {}
 	}
 	async readMessage(id) {
@@ -822,6 +900,7 @@ var MailModel = class {
 			this.candidateCodes = codes(`${detail.subject || ""}\n${this.body}`);
 			if (this.candidateCodes[0]) this.bodyCodes.set(id, this.candidateCodes[0]);
 			this.readIds.add(id);
+			this.dismissMessageAlerts(id);
 			this.remember();
 		} catch (error) {
 			if (generation === this.generation && version === this.readVersion && !controller.signal.aborted) {
@@ -850,25 +929,46 @@ var MailModel = class {
 		if (action !== "delete" || !session) return;
 		const generation = this.generation;
 		const previousPhase = this.phase;
+		const controller = new AbortController();
+		this.deleteAbort = controller;
 		this.phase = "deleting";
 		this.error = "";
 		$metrix.invalidate();
 		try {
-			await deleteMailbox(session, this.lang);
-			if (generation === this.generation) this.forget("idle");
+			await deleteMailbox(session, this.lang, controller.signal);
+			if (generation === this.generation && !controller.signal.aborted) this.forget("idle");
 		} catch (error) {
-			if (generation === this.generation) {
+			if (generation === this.generation && !controller.signal.aborted) {
 				this.phase = previousPhase;
 				this.failure(error);
 				$metrix.invalidate();
 			}
+		} finally {
+			if (this.deleteAbort === controller) this.deleteAbort = null;
 		}
 	}
 };
 var model = new MailModel();
 // src/theme.ts
-var appearance = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
-appearance?.addEventListener?.("change", () => $metrix.invalidate());
+var appearance;
+var listening = false;
+var onThemeChange = () => $metrix.invalidate();
+function queryAppearance() {
+	appearance ??= globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+	return appearance;
+}
+function startThemeListener() {
+	const current = queryAppearance();
+	if (!current || listening) return;
+	current.addEventListener?.("change", onThemeChange);
+	listening = true;
+}
+function stopThemeListener() {
+	if (!listening) return;
+	appearance?.removeEventListener?.("change", onThemeChange);
+	listening = false;
+}
+startThemeListener();
 var MAIL_ACCENT = "#4062e7";
 var NOTCH_INK = "#a7beff";
 var light = {
@@ -901,7 +1001,7 @@ var dark = {
 	warning: "#f7c050",
 	danger: "#ff8585"
 };
-var mailTheme = () => appearance?.matches ? dark : light;
+var mailTheme = () => queryAppearance()?.matches ? dark : light;
 var notchTheme = dark;
 function brandMark(size = 28) {
 	const glyph = Math.round(size * .52);
@@ -933,18 +1033,28 @@ var PAGE = 16e3;
 var sender = (item) => item.from?.name || item.from?.address || "—";
 var subject = (item) => item.subject || label("无主题", "No subject");
 var target = "shrink-0 cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10";
+function clampPercent(value) {
+	return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+}
 function iconButton(name, onClick, options) {
-	const { tooltip, disabled = false, color = mailTheme().muted } = options;
+	const c = options.notch ? notchTheme : mailTheme();
+	const { tooltip, disabled = false, color = c.muted } = options;
 	return h("ButtonBase", {
 		width: 30,
 		height: 30,
 		center: true,
 		radius: 6,
+		borderWidth: 1,
+		borderColor: "transparent",
 		label: tooltip,
 		disabled,
 		tooltip,
 		tw: disabled ? "shrink-0" : target,
-		...disabled ? {} : { onClick }
+		...disabled ? { opacity: .45 } : {
+			focusVisible: { borderColor: c.accent },
+			focusRingColor: c.accent,
+			onClick
+		}
 	}, Icon(name, 16, color));
 }
 function copyCode(code, source, notch = false) {
@@ -955,6 +1065,10 @@ function copyCode(code, source, notch = false) {
 		label: action + " " + code,
 		tooltip: action,
 		background: c.wash,
+		borderWidth: 1,
+		borderColor: "transparent",
+		focusVisible: { borderColor: c.accent },
+		focusRingColor: c.accent,
 		height: notch ? 44 : 54,
 		radius: 6,
 		fillWidth: true,
@@ -994,7 +1108,8 @@ function durations() {
 		radius: 6,
 		padding: 3,
 		gap: 2,
-		background: c.sidebar
+		background: c.sidebar,
+		...model.busy ? { opacity: .45 } : {}
 	}, choices.map((text, index) => {
 		const selected = index === value;
 		return h("Part", {
@@ -1011,7 +1126,8 @@ function durations() {
 				cursor: "pointer",
 				hover: { background: selected ? c.paper : c.hover },
 				pressed: { background: c.selected },
-				focusVisible: { borderColor: c.accent }
+				focusVisible: { borderColor: c.accent },
+				focusRingColor: c.accent
 			}
 		}, T(text, {
 			fontSize: 12,
@@ -1034,12 +1150,13 @@ function actionButton(text, onClick, { tone = "plain", disabled = false, width, 
 		background: fill,
 		borderWidth: 1,
 		borderColor: tone === "plain" ? c.line : fill,
-		...!disabled && {
+		...disabled ? { opacity: .45 } : {
 			cursor: "pointer",
 			onClick,
 			hover: tone === "plain" ? { background: c.hover } : { opacity: .85 },
 			pressed: { opacity: .7 },
-			focusVisible: { borderColor: c.accent }
+			focusVisible: { borderColor: c.accent },
+			focusRingColor: c.accent
 		}
 	}, icon && Icon(icon, 15, ink), T(text, {
 		textColor: ink,
@@ -1061,7 +1178,13 @@ function createButton(replace) {
 	});
 }
 function clock(seconds) {
-	return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+	const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+	return `${Math.floor(safe / 60).toString().padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
+}
+function trayClock(seconds) {
+	if (!Number.isFinite(seconds) || seconds <= 0) return "";
+	if (seconds < 60) return "<1m";
+	return `${Math.ceil(seconds / 60)}m`;
 }
 var STAGES = {
 	preparing: ["准备中…", "Preparing…"],
@@ -1073,7 +1196,8 @@ var STAGES = {
 function ttlRatio() {
 	if (!model.session) return 0;
 	const total = model.session.lifetime === "1h" ? 3600 : 600;
-	return Math.max(0, Math.min(1, model.remaining / total));
+	const ratio = model.remaining / total;
+	return Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
 }
 function ttlColor(ratio, c = mailTheme()) {
 	return ratio < .15 ? c.danger : ratio < .3 ? c.warning : c.accent;
@@ -1113,6 +1237,10 @@ function topHeader() {
 		height: 30,
 		center: true,
 		radius: 6,
+		borderWidth: 1,
+		borderColor: "transparent",
+		focusVisible: { borderColor: c.accent },
+		focusRingColor: c.accent,
 		label: more,
 		tooltip: more,
 		tw: target,
@@ -1141,6 +1269,10 @@ function address() {
 		tooltip: copyLabel + " · " + email,
 		height: 30,
 		radius: 6,
+		borderWidth: 1,
+		borderColor: "transparent",
+		focusVisible: { borderColor: c.accent },
+		focusRingColor: c.accent,
 		tw: "flex-row items-center gap-2 min-w-0 " + target,
 		onClick: () => void copyText(email, model.lang)
 	}, T(email, {
@@ -1167,6 +1299,7 @@ function messageRow(message, selected) {
 			background: c.wash,
 			borderColor: c.accent
 		},
+		focusRingColor: c.accent,
 		borderWidth: 1,
 		borderColor: "transparent",
 		tw: "flex-row items-start gap-2 px-2 py-2.5 min-w-0 shrink-0 cursor-pointer",
@@ -1256,6 +1389,10 @@ function reader(item, found) {
 		tw: "text-[13.5px] leading-relaxed"
 	}), summary && !model.detailLoading && h("ButtonBase", {
 		radius: 6,
+		borderWidth: 1,
+		borderColor: "transparent",
+		focusVisible: { borderColor: c.accent },
+		focusRingColor: c.accent,
 		label: readLabel,
 		tw: "self-start py-1.5 " + target,
 		onClick: () => void model.readMessage(item.id)
@@ -1312,7 +1449,7 @@ function empty() {
 	}, model.phase === "computing" && h("Box", {
 		height: 4,
 		radius: 2,
-		widthPercent: Math.max(0, Math.min(100, model.progress * 100)),
+		widthPercent: clampPercent(model.progress * 100),
 		background: c.accent
 	})));
 }
@@ -1377,7 +1514,7 @@ function view(width = 600) {
 		shrink: 0
 	}, model.session && h("Box", {
 		height: 2,
-		widthPercent: ratio * 100,
+		widthPercent: clampPercent(ratio * 100),
 		background: ttlColor(ratio)
 	})), model.phase === "save-error" && h("Row", { tw: "px-4 py-2 shrink-0" }, actionButton(label("重试保存会话", "Retry saving session"), () => void model.retrySave(), { icon: "refresh" })), model.session ? inbox(width) : empty(), model.session && h("Box", {
 		height: 1,
@@ -1390,18 +1527,40 @@ function view(width = 600) {
 	}, durations(), h("Spacer"), createButton(true)), model.session && !!model.confirm && confirmation()));
 }
 function notchView() {
+	if ($metrix.platform === "linux") return void 0;
 	const session = model.session;
 	const found = model.latestCode();
-	if (!session) return { expanded: h("Themed", {
-		theme: notchTheme.theme,
-		background: "transparent",
-		tw: "flex-row items-center gap-3 px-4 py-3"
-	}, brandMark(24), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }), T(label("当前没有活跃临时邮箱", "No active temporary inbox"), { tw: "text-[11px] text-[#ffffff99] truncate" })), actionButton(label("创建邮箱", "Create inbox"), () => void model.create(), {
-		tone: "primary",
-		notch: true,
-		disabled: !model.active || model.busy
-	})) };
-	const accent = ttlColor(ttlRatio(), notchTheme);
+	if (!session) return {
+		minimal: Icon("mail", 14, "#ffffff88"),
+		compact: {
+			leading: Icon("mail", 13, "#ffffff99"),
+			trailing: T(label("临时邮箱", "TempMail"), {
+				fontSize: 11.5,
+				fontWeight: 550,
+				textColor: "#ffffff99"
+			})
+		},
+		expanded: h("Themed", {
+			theme: notchTheme.theme,
+			background: "transparent",
+			tw: "flex-row items-center gap-3 px-4 py-3"
+		}, brandMark(24), h("Column", { tw: "flex-1 min-w-0 gap-0.5" }, T("TempMail.Best", {
+			fontSize: 13,
+			fontWeight: 600,
+			textColor: "#ffffff",
+			tw: "truncate"
+		}), T(label("当前没有活跃临时邮箱", "No active temporary inbox"), {
+			fontSize: 11,
+			textColor: "#ffffff99",
+			tw: "truncate"
+		})), actionButton(label("创建邮箱", "Create inbox"), () => void model.create(), {
+			tone: "primary",
+			notch: true,
+			disabled: !model.active || model.busy
+		}))
+	};
+	const ratio = ttlRatio();
+	const accent = ttlColor(ratio, notchTheme);
 	const countdown = clock(model.remaining);
 	const rightLabel = found?.code ?? label(`${model.unread} 未读`, `${model.unread} new`);
 	return {
@@ -1409,9 +1568,22 @@ function notchView() {
 			id: String(session.expiresAt),
 			expiresAt: session.expiresAt
 		},
+		minimal: found ? Icon("key", 14, NOTCH_INK) : Icon("mail", 14, model.unread ? NOTCH_INK : ratio < .3 ? accent : "#ffffff"),
 		compact: {
-			leading: h("Row", { tw: "items-center gap-1.5" }, Icon("mail", 13, accent), T(countdown, { tw: "font-mono text-[11.5px] font-semibold tabular-nums text-[#ffffff]" })),
-			trailing: h("Row", { tw: "items-center gap-1" }, found ? Icon("key", 12, NOTCH_INK) : null, T(rightLabel, { tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${NOTCH_INK}]` : "text-[#ffffffcc]"}` }))
+			leading: h("Row", { tw: "items-center gap-1.5" }, Icon("mail", 13, accent), T(countdown, {
+				font: "monospace",
+				fontSize: 11.5,
+				fontWeight: 600,
+				fontFeatures: "tnum",
+				textColor: "#ffffff"
+			})),
+			trailing: h("Row", { tw: "items-center gap-1" }, found ? Icon("key", 12, NOTCH_INK) : null, T(rightLabel, {
+				font: "monospace",
+				fontSize: 11.5,
+				fontWeight: 600,
+				fontFeatures: "tnum",
+				textColor: found ? NOTCH_INK : "#ffffffcc"
+			}))
 		},
 		expanded: h("Themed", {
 			theme: notchTheme.theme,
@@ -1420,12 +1592,31 @@ function notchView() {
 		}, h("Row", { tw: "items-center gap-2.5 min-w-0" }, brandMark(22), h("ButtonBase", {
 			label: label("复制邮箱地址", "Copy email address"),
 			radius: 6,
-			tw: "flex-1 min-w-0 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
+			borderWidth: 1,
+			borderColor: "transparent",
+			focusVisible: {
+				background: "#ffffff26",
+				borderColor: notchTheme.accent
+			},
+			focusRingColor: notchTheme.accent,
+			tw: "flex-1 min-w-0 items-start justify-start px-1.5 py-0.5 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
 			onClick: () => void copyText(session.email, model.lang)
-		}, h("Column", { tw: "min-w-0 gap-0.5" }, T(session.email, { tw: "font-mono text-[12.5px] font-medium text-[#ffffff] truncate" }), T(`${label(`剩 ${countdown}`, `${countdown} left`)}${model.unread ? label(` · ${model.unread} 封未读`, ` · ${model.unread} unread`) : ""}`, { tw: "text-[11px] tabular-nums text-[#ffffff99] truncate" }))), iconButton("refresh", () => void model.refresh(), {
+		}, h("Column", { tw: "min-w-0 gap-0.5" }, T(session.email, {
+			font: "monospace",
+			fontSize: 12.5,
+			fontWeight: 500,
+			textColor: "#ffffff",
+			tw: "truncate"
+		}), T(`${label(`剩 ${countdown}`, `${countdown} left`)}${model.unread ? label(` · ${model.unread} 封未读`, ` · ${model.unread} unread`) : ""}`, {
+			fontSize: 11,
+			fontFeatures: "tnum",
+			textColor: "#ffffff99",
+			tw: "truncate"
+		}))), iconButton("refresh", () => void model.refresh(), {
 			tooltip: label("刷新收件箱", "Refresh inbox"),
 			disabled: model.loading || model.busy || model.phase === "save-error",
-			color: "#ffffffcc"
+			color: "#ffffffcc",
+			notch: true
 		})), found && copyCode(found.code, sender(found.message), true))
 	};
 }
@@ -1433,6 +1624,7 @@ function notchView() {
 var desiredShortcut = "";
 var registeredShortcut = "";
 var syncingShortcut = false;
+var fixedLang = false;
 async function syncShortcut(next) {
 	desiredShortcut = next.trim();
 	if (syncingShortcut || !$metrix.registerShortcut) return;
@@ -1457,8 +1649,9 @@ async function syncShortcut(next) {
 	}
 }
 function syncInputs(env) {
+	fixedLang = env.inputs.lang === "zh" || env.inputs.lang === "en";
 	model.lang = langOf(env);
-	model.notify = env.inputs.notify !== false;
+	model.setNotify(env.inputs.notify !== false);
 	model.autoCopyCode = env.inputs.autoCopyCode === true;
 	syncShortcut(typeof env.inputs.shortcut === "string" ? env.inputs.shortcut : "");
 }
@@ -1471,10 +1664,11 @@ function render(env) {
 	syncInputs(env);
 	model.restore();
 	const hasSession = Boolean(model.session);
+	const title = model.unread ? String(model.unread) : hasSession ? model.liveClock ? clock(model.remaining) : trayClock(model.remaining) : "";
 	return {
 		tray: hasSession || model.error ? {
 			icon: "ri:mail-line",
-			title: model.unread ? String(model.unread) : hasSession ? clock(model.remaining) : "",
+			title,
 			tooltip: "TempMail.Best",
 			error: model.error || void 0
 		} : {
@@ -1490,13 +1684,20 @@ async function event(name, payload) {
 		await model.handleShortcut();
 		return;
 	}
+	if (name === "system" && payload?.type === "notification.click" && payload.tag) {
+		await model.openNotification(payload.tag);
+		return;
+	}
 	if (name === "outputs") model.syncClock();
 	if (name !== "lifecycle") return;
 	if (payload?.type === "start") {
+		startThemeListener();
 		await initLanguage();
+		if (!fixedLang) model.lang = defaultLang();
 		model.activate();
 	}
 	if (payload?.type === "stop") {
+		stopThemeListener();
 		model.stop();
 		await syncShortcut("");
 	}

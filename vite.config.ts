@@ -8,8 +8,8 @@ function barArtifact(): Plugin {
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((item) => item.type === "chunk");
       const entry = chunks[0];
-      if (chunks.length !== 1 || !entry?.isEntry) {
-        this.error("Build the dashboard as one Worker chunk.");
+      if (chunks.length !== 1 || !entry?.isEntry || entry.imports.length > 0) {
+        this.error("Build the dashboard as one self-contained Worker.");
       }
       const source = renderBar(manifest, entry.code);
       delete bundle[entry.fileName];
@@ -25,9 +25,21 @@ export default defineConfig({
     minify: false,
     lib: { entry: "src/index.ts", formats: ["es"], fileName: "worker" },
   },
-  fmt: { ignorePatterns: ["dist/**", "AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.txt"] },
+  fmt: {
+    sortImports: { newlinesBetween: false },
+    sortTailwindcss: {},
+    ignorePatterns: ["dist/**", "AGENTS.md", "LICENSE"],
+  },
   lint: {
-    options: { typeAware: true, typeCheck: true },
+    plugins: ["unicorn", "typescript", "oxc", "react", "promise", "import", "jsx-a11y", "vitest"],
+    categories: { correctness: "error" },
+    rules: { "import/no-cycle": "error", "typescript/return-await": "error" },
+    options: {
+      typeAware: true,
+      typeCheck: true,
+      denyWarnings: true,
+      reportUnusedDisableDirectives: "error",
+    },
     ignorePatterns: ["dist/**"],
   },
   test: {

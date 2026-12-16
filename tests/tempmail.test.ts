@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vite-plus/test";
 
 afterEach(() => vi.useRealTimers());
-import { MailModel } from "../src/state.ts";
 import { messageText, codes } from "../src/api.ts";
+import { MailModel } from "../src/state.ts";
 import { host, requestURL } from "./helpers.ts";
 
 const email = "fixture@chuan.info";
@@ -11,7 +11,7 @@ const session = () => ({
   email,
   token: "mailbox-bearer-fixture",
   expiresAt: Date.now() + 60_000,
-  lifetime: "10m",
+  lifetime: "10m" as const,
 });
 const summary = {
   id: "message-1",
@@ -279,25 +279,29 @@ test("preserves verification links and renders messages as plain text", () => {
 
 test("notifies only for mail arriving after the first list and includes the code", async () => {
   const { model } = setup(JSON.stringify(session()));
+  model.lang = "zh";
   const sent: string[] = [];
-  Object.assign(globalThis, {
-    Notification: class {
+  vi.stubGlobal(
+    "Notification",
+    class {
       constructor(title: string) {
         sent.push(title);
       }
+      close() {}
     },
-  });
+  );
   const messages = [summary];
   globalThis.fetch = async () => Response.json(messages);
   await model.refresh();
   messages.unshift({ ...summary, id: "2", subject: "Your code is 482913" });
   await model.refresh();
   assert.deepEqual(sent, ["验证码 482913"]);
+  vi.unstubAllGlobals();
 });
 
 test("copies the new address and only the most recent incoming code, including body-only codes", async () => {
   const { model } = setup();
-  const writeText = vi.fn(async (_value: string) => {});
+  const writeText = vi.fn<(value: string) => Promise<void>>(async () => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   model.autoCopyCode = true;
   globalThis.fetch = async (url) => {
@@ -330,8 +334,8 @@ test("copies the new address and only the most recent incoming code, including b
 test("ticks the visible notch without rescheduling mail requests", () => {
   vi.useFakeTimers();
   const { model } = setup(JSON.stringify(session()));
-  const invalidate = vi.fn();
-  const schedule = vi.fn();
+  const invalidate = vi.fn<() => void>();
+  const schedule = vi.fn<(delay: number | null) => void>();
   let notch = "compact";
   Object.assign($metrix, { outputs: () => ({ notch }), invalidate, schedule });
   model.syncClock();
@@ -342,5 +346,157 @@ test("ticks the visible notch without rescheduling mail requests", () => {
   model.syncClock();
   vi.advanceTimersByTime(2000);
   assert.equal(invalidate.mock.calls.length, 2);
+  // Collapsed background timer still refreshes on a minute-safe cadence.
+  vi.advanceTimersByTime(28_000);
+  assert.equal(invalidate.mock.calls.length, 3);
   model.stop();
+});
+
+test("merges burst notifications, caps at 30, protects UTF-16 pairs, clicks to read, and withdraws on opt-out/expiry/delete/stop", async () => {
+  const { model } = setup(JSON.stringify(session()));
+  model.lang = "en";
+  const open = vi.fn<() => Promise<void>>(async () => {});
+  const writeText = vi.fn<(value: string) => Promise<void>>(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  Object.assign($metrix, { panel: { open }, platform: "windows" });
+
+  const active: { title: string; body: string; tag: string; onclick: (() => void) | null }[] = [];
+  vi.stubGlobal(
+    "Notification",
+    class {
+      tag: string;
+      onclick: (() => void) | null = null;
+      constructor(title: string, options?: { body?: string; tag?: string }) {
+        this.tag = options?.tag ?? "";
+        active.push({ title, body: options?.body ?? "", tag: this.tag, onclick: null });
+      }
+      close() {
+        const idx = active.findIndex((item) => item.tag === this.tag);
+        if (idx >= 0) active.splice(idx, 1);
+      }
+    },
+  );
+
+  let messages = [summary];
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (requestURL(url).endsWith("/messages")) return Response.json(messages);
+    const id = requestURL(url).split("/").at(-1)!;
+    const hit = messages.find((m) => m.id === id) ?? summary;
+    return Response.json({ ...hit, text: "Full text for " + id });
+  };
+
+  // Baseline load stays silent.
+  await model.refresh();
+  assert.equal(active.length, 0);
+
+  // Burst of 2 messages merges into one notification and protects Windows 63 UTF-16 limit + surrogate pairs.
+  messages = [
+    { ...summary, id: "long-emoji", subject: "🚀".repeat(40), preview: "No code" },
+    { ...summary, id: "m2", subject: "Second mail", preview: "No code" },
+    ...messages,
+  ];
+  await model.refresh();
+  assert.equal(active.length, 1);
+  assert.ok(active[0]!.title.length <= 63);
+  assert.match(active[0]!.title, /^2 new messages · 🚀+…$/u);
+  assert.ok(!/[\uD800-\uDBFF]…$/.test(active[0]!.title));
+
+  // Click notification opens panel, selects the message, marks read, and withdraws notification.
+  await model.openNotification(active[0]!.tag);
+  assert.equal(open.mock.calls.length, 1);
+  assert.equal(model.selectedId, "long-emoji");
+  assert.ok(model.readIds.has("long-emoji"));
+  assert.equal(active.length, 0);
+
+  // Cap active notifications at 30 so host quota (64) is never hit.
+  for (let i = 1; i <= 35; i++) {
+    messages = [
+      { ...summary, id: `burst-${i}`, subject: `Code ${100000 + i}`, preview: "" },
+      ...messages.slice(0, 19),
+    ];
+    await model.refresh();
+    assert.ok(active.length <= 30);
+  }
+  assert.ok(active.length > 0);
+
+  // Opt-out closes all pending notifications immediately.
+  model.setNotify(false);
+  assert.equal(active.length, 0);
+
+  // Expiry withdraws notifications.
+  model.setNotify(true);
+  messages = [{ ...summary, id: "exp-1", subject: "Code 999888", preview: "" }, ...messages];
+  await model.refresh();
+  assert.equal(active.length, 1);
+  model.session!.expiresAt = Date.now() - 1000;
+  model.tick();
+  assert.equal(active.length, 0);
+
+  // Delete & stop withdraw notifications.
+  model.session = session();
+  model.phase = "ready";
+  await model.refresh();
+  messages = [{ ...summary, id: "del-1", subject: "Code 777666", preview: "" }, ...messages];
+  await model.refresh();
+  assert.equal(active.length, 1);
+  model.confirm = "delete";
+  await model.confirmAction();
+  assert.equal(active.length, 0);
+
+  model.session = session();
+  model.phase = "ready";
+  await model.refresh();
+  messages = [{ ...summary, id: "stop-1", subject: "Code 555444", preview: "" }, ...messages];
+  await model.refresh();
+  assert.equal(active.length, 1);
+  model.stop();
+  assert.equal(active.length, 0);
+  vi.unstubAllGlobals();
+});
+
+test("aborts in-flight deleteMailbox on stop and skips notch expansion on Linux", async () => {
+  const { model } = setup(JSON.stringify(session()));
+  const setState = vi.fn<(state: string) => Promise<void>>(async () => {});
+  Object.assign($metrix, {
+    platform: "linux",
+    caniuse: async () => true,
+    notch: { setState },
+  });
+
+  // Linux skips expandNotch even when a code arrives.
+  let messages = [summary];
+  let aborted = false;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === "DELETE") {
+      return new Promise<Response>((_, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(new Error("aborted"));
+        });
+      });
+    }
+    return Response.json(requestURL(url).endsWith("/messages") ? messages : summary);
+  };
+  await model.refresh();
+  messages = [{ ...summary, id: "code-linux", subject: "Code 246810" }, ...messages];
+  await model.refresh();
+  assert.equal(setState.mock.calls.length, 0);
+
+  // lifecycle stop aborts in-flight deleteMailbox request.
+  model.confirm = "delete";
+  const deleting = model.confirmAction();
+  await new Promise((resolve) => setImmediate(resolve));
+  model.stop();
+  await deleting;
+  assert.equal(aborted, true);
+});
+
+test("preheats default language from locale with hyphen and underscore support", async () => {
+  const { detectLang } = await import("../src/shared/lang.ts");
+  assert.equal(detectLang("en-US"), "en");
+  assert.equal(detectLang("zh-CN"), "zh");
+  assert.equal(detectLang("zh_CN"), "zh");
+  assert.equal(detectLang("zh_Hans_SG"), "zh");
+  assert.equal(detectLang("zh-TW"), "en");
 });

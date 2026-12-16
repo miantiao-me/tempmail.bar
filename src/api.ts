@@ -1,6 +1,6 @@
-import { jsonRequest, request, ServiceError } from "./shared/service.ts";
-import { t, type Lang } from "./shared/kit.ts";
 import { solveChallenge, type Challenge } from "./pow.ts";
+import { t, type Lang } from "./shared/kit.ts";
+import { jsonRequest, request, ServiceError } from "./shared/service.ts";
 
 export type Lifetime = "10m" | "1h";
 export interface Session {

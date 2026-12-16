@@ -1,5 +1,3 @@
-import { errorText, readJSON, t, writeJSON, type Lang } from "./shared/kit.ts";
-import { copyText, ServiceError } from "./shared/service.ts";
 import {
   codes,
   createMailbox,
@@ -12,6 +10,8 @@ import {
   type Message,
   type Session,
 } from "./api.ts";
+import { defaultLang, errorText, readJSON, t, writeJSON, type Lang } from "./shared/kit.ts";
+import { copyText, ServiceError } from "./shared/service.ts";
 
 export type Phase =
   | "idle"
@@ -23,10 +23,25 @@ export type Phase =
   | "ready"
   | "expired"
   | "deleting";
+
 const STORAGE = "tempmail:mailbox:v1";
 const SECRET = "mailboxToken";
+const MAX_ALERTS = 30;
+
+interface AlertEntry {
+  note: Notification;
+  messageId: string;
+  code?: string;
+}
+
+// Windows reserves 64 UTF-16 units for the title, including the terminator.
+function shorten(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
 export class MailModel {
-  lang: Lang = "zh";
+  lang: Lang = defaultLang();
   lifetime: Lifetime = "10m";
   session: Session | null = null;
   phase: Phase = "idle";
@@ -50,6 +65,7 @@ export class MailModel {
   autoCopyCode = false;
   private seen?: Set<string>;
   private bodyCodes = new Map<string, string>();
+  private alerts = new Map<string, AlertEntry>();
   private restored = false;
   private generation = 0;
   private readVersion = 0;
@@ -61,7 +77,9 @@ export class MailModel {
   private createAbort: AbortController | null = null;
   private pollAbort: AbortController | null = null;
   private detailAbort: AbortController | null = null;
+  private deleteAbort: AbortController | null = null;
   private clock: ReturnType<typeof setInterval> | null = null;
+  private clockMs = 0;
   private secretJob: Promise<void> = Promise.resolve();
   private changeSecret(operation: () => Promise<void>): Promise<void> {
     const job = this.secretJob.then(operation);
@@ -76,6 +94,26 @@ export class MailModel {
   }
   get remaining(): number {
     return this.session ? Math.max(0, Math.ceil((this.session.expiresAt - Date.now()) / 1000)) : 0;
+  }
+  get liveClock(): boolean {
+    const notch = $metrix.platform === "linux" ? "" : $metrix.outputs?.().notch;
+    return this.expanded || notch === "compact" || notch === "expanded";
+  }
+  setNotify(enabled: boolean): void {
+    this.notify = enabled;
+    if (!enabled) this.clearAlerts();
+  }
+  private dismissAlert(tag: string): void {
+    this.alerts.get(tag)?.note.close?.();
+    this.alerts.delete(tag);
+  }
+  private dismissMessageAlerts(messageId: string): void {
+    for (const [tag, entry] of this.alerts) {
+      if (entry.messageId === messageId) this.dismissAlert(tag);
+    }
+  }
+  clearAlerts(): void {
+    for (const tag of this.alerts.keys()) this.dismissAlert(tag);
   }
   restore(): void {
     if (this.restored) return;
@@ -143,16 +181,23 @@ export class MailModel {
     }
   }
   syncClock(): void {
-    const notch = $metrix.outputs?.().notch;
-    const visible = this.expanded || notch === "compact" || notch === "expanded";
-    if (this.active && this.session && visible) {
-      this.clock ??= setInterval(() => {
-        this.tick();
-        $metrix.invalidate();
-      }, 1000);
+    if (this.active && this.session) {
+      const interval = this.liveClock ? 1000 : 30_000;
+      if (this.clock !== null && this.clockMs !== interval) {
+        clearInterval(this.clock);
+        this.clock = null;
+      }
+      if (this.clock === null) {
+        this.clockMs = interval;
+        this.clock = setInterval(() => {
+          this.tick();
+          $metrix.invalidate();
+        }, interval);
+      }
     } else if (this.clock !== null) {
       clearInterval(this.clock);
       this.clock = null;
+      this.clockMs = 0;
     }
   }
   setExpanded(expanded: boolean): void {
@@ -190,13 +235,18 @@ export class MailModel {
     this.createAbort?.abort();
     this.pollAbort?.abort();
     this.detailAbort?.abort();
-    if (this.clock) clearInterval(this.clock);
+    this.deleteAbort?.abort();
+    this.deleteAbort = null;
+    this.clearAlerts();
+    if (this.clock !== null) clearInterval(this.clock);
     this.clock = null;
+    this.clockMs = 0;
   }
   private forget(phase: "idle" | "expired"): void {
     this.generation++;
     this.pollAbort?.abort();
     this.detailAbort?.abort();
+    this.clearAlerts();
     this.session = null;
     this.confirm = "";
     this.seen = undefined;
@@ -269,6 +319,7 @@ export class MailModel {
         },
       );
       if (generation !== this.generation || controller.signal.aborted) return;
+      this.clearAlerts();
       this.session = session;
       this.seen = new Set();
       this.bodyCodes.clear();
@@ -312,14 +363,20 @@ export class MailModel {
       const retired = this.retired;
       this.retired = null;
       if (retired) {
+        const controller = new AbortController();
+        this.deleteAbort = controller;
         try {
-          await deleteMailbox(retired, this.lang);
+          await deleteMailbox(retired, this.lang, controller.signal);
         } catch {
-          this.error = t(
-            this.lang,
-            "旧邮箱将按原时间到期",
-            "Previous inbox will expire at its original time",
-          );
+          if (!controller.signal.aborted && generation === this.generation) {
+            this.error = t(
+              this.lang,
+              "旧邮箱将按原时间到期",
+              "Previous inbox will expire at its original time",
+            );
+          }
+        } finally {
+          if (this.deleteAbort === controller) this.deleteAbort = null;
         }
       }
     } catch {
@@ -371,8 +428,8 @@ export class MailModel {
       if (session !== this.session) return;
       // A restored inbox starts with a silent baseline. A new inbox starts empty.
       const known = this.seen;
-      const incoming = known ? messages.filter((item) => !known.has(item.id)).slice(0, 3) : [];
-      for (const message of incoming) {
+      const incoming = known ? messages.filter((item) => !known.has(item.id)) : [];
+      for (const message of incoming.slice(0, 3)) {
         if (this.codeFor(message)) continue;
         try {
           const detail = await getMessage(session, message.id, this.lang, controller.signal);
@@ -387,7 +444,9 @@ export class MailModel {
       }
       this.seen = new Set(messages.map((message) => message.id));
       for (const id of this.bodyCodes.keys()) if (!this.seen.has(id)) this.bodyCodes.delete(id);
-      this.announce(incoming);
+      for (const [tag, entry] of this.alerts) {
+        if (!this.seen.has(entry.messageId)) this.dismissAlert(tag);
+      }
       this.messages = messages;
       this.updatedAt = Date.now();
       this.error = "";
@@ -396,6 +455,7 @@ export class MailModel {
         [...this.readIds].filter((id) => messages.some((message) => message.id === id)),
       );
       this.remember();
+      this.announce(incoming);
     } catch (error) {
       if (generation === this.generation && !controller.signal.aborted) this.failure(error);
     } finally {
@@ -407,38 +467,53 @@ export class MailModel {
     }
   }
   private announce(incoming: Message[]): void {
-    let revealed = false;
-    for (const message of incoming) {
-      const code = this.codeFor(message);
-      if (code && !revealed) {
-        revealed = true;
-        if (this.autoCopyCode) void copyText(code, this.lang);
-        void this.expandNotch();
-      }
-      if (!this.notify || typeof Notification === "undefined") continue;
-      try {
-        const note = new Notification(
-          code
-            ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}`
-            : message.subject || "TempMail.Best",
-          {
-            body: message.from?.name || message.from?.address || "",
-            tag: `tempmail-${message.id}`,
-          },
-        );
-        note.onclick = () => {
-          if (code) void copyText(code, this.lang);
-          else void this.readMessage(message.id);
-          void $metrix.panel?.open().catch(() => {});
-        };
-      } catch {
-        // Denied notifications must not break polling.
-      }
+    if (!incoming.length) return;
+    const featured = incoming.find((item) => this.codeFor(item)) ?? incoming[0]!;
+    const code = this.codeFor(featured);
+    if (code) {
+      if (this.autoCopyCode) void copyText(code, this.lang);
+      void this.expandNotch();
+    }
+    if (!this.notify || typeof Notification !== "function") return;
+    const summary = code
+      ? `${this.lang === "zh" ? "验证码" : "Code"} ${code}`
+      : featured.subject || "TempMail.Best";
+    const count =
+      incoming.length > 1
+        ? this.lang === "zh"
+          ? `${incoming.length} 封新邮件`
+          : `${incoming.length} new messages`
+        : "";
+    const title = shorten([count, summary].filter(Boolean).join(" · ").replace(/\s+/g, " "), 63);
+    const body = (featured.from?.name || featured.from?.address || "").replace(/\s+/g, " ").trim();
+    const tag = `tempmail-${featured.id}`;
+    try {
+      this.dismissAlert(tag);
+      // The host retains dismissed notifications against its limit of 64.
+      if (this.alerts.size >= MAX_ALERTS) this.dismissAlert(this.alerts.keys().next().value!);
+      const note = new Notification(title, { body, tag });
+      note.onclick = () => void this.openNotification(tag);
+      this.alerts.set(tag, { note, messageId: featured.id, code });
+    } catch {
+      // Denied notifications must not break polling.
     }
   }
-  private async expandNotch(): Promise<void> {
+  async openNotification(tag: string): Promise<void> {
+    const alert = this.alerts.get(tag);
+    if (!alert) return;
     try {
-      if (await $metrix.caniuse("notch.setState")) {
+      await $metrix.panel?.open();
+    } catch {
+      return;
+    }
+    this.dismissAlert(tag);
+    if (alert.code) void copyText(alert.code, this.lang);
+    await this.readMessage(alert.messageId);
+  }
+  private async expandNotch(): Promise<void> {
+    if ($metrix.platform === "linux") return;
+    try {
+      if (await $metrix.caniuse?.("notch.setState")) {
         await $metrix.notch?.setState("expanded", { durationMs: 10_000 });
       }
     } catch {
@@ -478,6 +553,7 @@ export class MailModel {
       this.candidateCodes = codes(`${detail.subject || ""}\n${this.body}`);
       if (this.candidateCodes[0]) this.bodyCodes.set(id, this.candidateCodes[0]);
       this.readIds.add(id);
+      this.dismissMessageAlerts(id);
       this.remember();
     } catch (error) {
       if (
@@ -510,18 +586,22 @@ export class MailModel {
     if (action !== "delete" || !session) return;
     const generation = this.generation;
     const previousPhase = this.phase;
+    const controller = new AbortController();
+    this.deleteAbort = controller;
     this.phase = "deleting";
     this.error = "";
     $metrix.invalidate();
     try {
-      await deleteMailbox(session, this.lang);
-      if (generation === this.generation) this.forget("idle");
+      await deleteMailbox(session, this.lang, controller.signal);
+      if (generation === this.generation && !controller.signal.aborted) this.forget("idle");
     } catch (error) {
-      if (generation === this.generation) {
+      if (generation === this.generation && !controller.signal.aborted) {
         this.phase = previousPhase;
         this.failure(error);
         $metrix.invalidate();
       }
+    } finally {
+      if (this.deleteAbort === controller) this.deleteAbort = null;
     }
   }
 }

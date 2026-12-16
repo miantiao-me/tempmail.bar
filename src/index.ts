@@ -1,11 +1,13 @@
+import { defaultLang, langOf, type Env } from "./shared/kit.ts";
 import { initLanguage } from "./shared/lang.ts";
-import { langOf, type Env } from "./shared/kit.ts";
 import { model } from "./state.ts";
-import { clock, notchView, view } from "./views.ts";
+import { startThemeListener, stopThemeListener } from "./theme.ts";
+import { clock, notchView, trayClock, view } from "./views.ts";
 
 let desiredShortcut = "";
 let registeredShortcut = "";
 let syncingShortcut = false;
+let fixedLang = false;
 
 async function syncShortcut(next: string): Promise<void> {
   desiredShortcut = next.trim();
@@ -35,8 +37,9 @@ async function syncShortcut(next: string): Promise<void> {
 }
 
 function syncInputs(env: Env): void {
+  fixedLang = env.inputs.lang === "zh" || env.inputs.lang === "en";
   model.lang = langOf(env);
-  model.notify = env.inputs.notify !== false;
+  model.setNotify(env.inputs.notify !== false);
   model.autoCopyCode = env.inputs.autoCopyCode === true;
   void syncShortcut(typeof env.inputs.shortcut === "string" ? env.inputs.shortcut : "");
 }
@@ -50,12 +53,19 @@ export function render(env: Env) {
   syncInputs(env);
   model.restore();
   const hasSession = Boolean(model.session);
+  const title = model.unread
+    ? String(model.unread)
+    : hasSession
+      ? model.liveClock
+        ? clock(model.remaining)
+        : trayClock(model.remaining)
+      : "";
   return {
     tray:
       hasSession || model.error
         ? {
             icon: "ri:mail-line",
-            title: model.unread ? String(model.unread) : hasSession ? clock(model.remaining) : "",
+            title,
             tooltip: "TempMail.Best",
             error: model.error || undefined,
           }
@@ -67,18 +77,28 @@ export function render(env: Env) {
     notch: notchView(),
   };
 }
-export async function event(name: string, payload?: { type?: string }): Promise<void> {
+export async function event(
+  name: string,
+  payload?: { type?: string; tag?: string },
+): Promise<void> {
   if (name === "shortcut") {
     await model.handleShortcut();
+    return;
+  }
+  if (name === "system" && payload?.type === "notification.click" && payload.tag) {
+    await model.openNotification(payload.tag);
     return;
   }
   if (name === "outputs") model.syncClock();
   if (name !== "lifecycle") return;
   if (payload?.type === "start") {
+    startThemeListener();
     await initLanguage();
+    if (!fixedLang) model.lang = defaultLang();
     model.activate();
   }
   if (payload?.type === "stop") {
+    stopThemeListener();
     model.stop();
     await syncShortcut("");
   }

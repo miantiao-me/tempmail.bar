@@ -1,6 +1,6 @@
 {
   "name": "tempmail-bar",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Create a temporary TempMail.Best inbox and copy verification codes in Metrix.Bar.",
   "homepage": "https://github.com/miantiao-me/tempmail.bar",

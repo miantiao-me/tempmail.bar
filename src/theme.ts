@@ -1,14 +1,36 @@
 import { h, Icon, type VNode } from "./shared/kit.ts";
 
-const appearance = (
-  globalThis as {
-    matchMedia?: (query: string) => {
-      matches: boolean;
-      addEventListener?: (type: "change", handler: () => void) => void;
-    };
-  }
-).matchMedia?.("(prefers-color-scheme: dark)");
-appearance?.addEventListener?.("change", () => $metrix.invalidate());
+interface AppearanceMedia {
+  matches: boolean;
+  addEventListener?: (type: "change", handler: () => void) => void;
+  removeEventListener?: (type: "change", handler: () => void) => void;
+}
+
+let appearance: AppearanceMedia | undefined;
+let listening = false;
+const onThemeChange = () => $metrix.invalidate();
+
+function queryAppearance(): AppearanceMedia | undefined {
+  appearance ??= (globalThis as { matchMedia?: (query: string) => AppearanceMedia }).matchMedia?.(
+    "(prefers-color-scheme: dark)",
+  );
+  return appearance;
+}
+
+export function startThemeListener(): void {
+  const current = queryAppearance();
+  if (!current || listening) return;
+  current.addEventListener?.("change", onThemeChange);
+  listening = true;
+}
+
+export function stopThemeListener(): void {
+  if (!listening) return;
+  appearance?.removeEventListener?.("change", onThemeChange);
+  listening = false;
+}
+
+startThemeListener();
 
 export const MAIL_ACCENT = "#4062e7";
 export const NOTCH_INK = "#a7beff";
@@ -43,7 +65,7 @@ const dark = {
   danger: "#ff8585",
 };
 
-export const mailTheme = () => (appearance?.matches ? dark : light);
+export const mailTheme = () => (queryAppearance()?.matches ? dark : light);
 export const notchTheme = dark;
 
 // Native Box-composed brand mark matching tempmail.best Header:
@@ -79,7 +101,7 @@ export function brandMark(size = 28): VNode {
 }
 
 // Color SVG data URI for manifest metadata (rendered as an image, not a monochrome mask).
-// White mail path from Remix Icon (Apache-2.0).
+// White mail path from Remix Icon (Remix Icon License).
 const MAIL_SVG_BODY =
   '<path fill="#ffffff" d="M3 3h18a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1m17 4.238l-7.928 7.1L4 7.216V19h16zM4.511 5l7.55 6.662L19.502 5z"/>';
 

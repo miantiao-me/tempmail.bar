@@ -1,5 +1,5 @@
-import { t, type Lang } from "./lang.ts";
 import { fetchWithTimeout } from "./http.ts";
+import { t, type Lang } from "./lang.ts";
 
 export class ServiceError extends Error {
   status: number;

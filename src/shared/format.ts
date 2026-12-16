@@ -1,7 +1,7 @@
 import { t, type Lang } from "./lang.ts";
 
 export function ago(ts: number, lang: Lang): string {
-  if (!ts) return t(lang, "从未", "never");
+  if (!Number.isFinite(ts) || ts <= 0) return "—";
   const seconds = Math.round((ts - Date.now()) / 1000);
   const abs = Math.abs(seconds);
   const later = seconds > 0;

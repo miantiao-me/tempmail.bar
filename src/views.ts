@@ -1,9 +1,9 @@
-import { T, ago, h, Icon, t, when, type IconName, type VNode } from "./shared/kit.ts";
-import { ICON_NAMES } from "./shared/icons.ts";
-import { copyText } from "./shared/service.ts";
 import { textPage, type Message } from "./api.ts";
+import { ICON_NAMES } from "./shared/icons.ts";
+import { ago, h, Icon, t, T, when, type IconName, type VNode } from "./shared/kit.ts";
+import { copyText } from "./shared/service.ts";
 import { model as m, type Phase } from "./state.ts";
-import { brandMark, mailTheme, notchTheme, NOTCH_INK } from "./theme.ts";
+import { brandMark, mailTheme, NOTCH_INK, notchTheme } from "./theme.ts";
 
 const label = (zh: string, en: string) => t(m.lang, zh, en);
 const PAGE = 16_000;
@@ -11,12 +11,17 @@ const sender = (item: Message) => item.from?.name || item.from?.address || "—"
 const subject = (item: Message) => item.subject || label("无主题", "No subject");
 const target = "shrink-0 cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10";
 
+function clampPercent(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+}
+
 function iconButton(
   name: IconName,
   onClick: () => void,
-  options: { tooltip: string; disabled?: boolean; color?: string },
+  options: { tooltip: string; disabled?: boolean; color?: string; notch?: boolean },
 ): VNode {
-  const { tooltip, disabled = false, color = mailTheme().muted } = options;
+  const c = options.notch ? notchTheme : mailTheme();
+  const { tooltip, disabled = false, color = c.muted } = options;
   return h(
     "ButtonBase",
     {
@@ -24,11 +29,19 @@ function iconButton(
       height: 30,
       center: true,
       radius: 6,
+      borderWidth: 1,
+      borderColor: "transparent",
       label: tooltip,
       disabled,
       tooltip,
       tw: disabled ? "shrink-0" : target,
-      ...(disabled ? {} : { onClick }),
+      ...(disabled
+        ? { opacity: 0.45 }
+        : {
+            focusVisible: { borderColor: c.accent },
+            focusRingColor: c.accent,
+            onClick,
+          }),
     },
     Icon(name, 16, color),
   );
@@ -44,6 +57,10 @@ function copyCode(code: string, source?: string, notch = false): VNode {
       label: action + " " + code,
       tooltip: action,
       background: c.wash,
+      borderWidth: 1,
+      borderColor: "transparent",
+      focusVisible: { borderColor: c.accent },
+      focusRingColor: c.accent,
       height: notch ? 44 : 54,
       radius: 6,
       fillWidth: true,
@@ -96,6 +113,7 @@ function durations(): VNode {
         padding: 3,
         gap: 2,
         background: c.sidebar,
+        ...(m.busy ? { opacity: 0.45 } : {}),
       },
       choices.map((text, index) => {
         const selected = index === value;
@@ -116,6 +134,7 @@ function durations(): VNode {
               hover: { background: selected ? c.paper : c.hover },
               pressed: { background: c.selected },
               focusVisible: { borderColor: c.accent },
+              focusRingColor: c.accent,
             }),
           },
           T(text, { fontSize: 12, fontWeight: 550, textColor: selected ? c.code : c.muted }),
@@ -157,13 +176,16 @@ function actionButton(
       background: fill,
       borderWidth: 1,
       borderColor: tone === "plain" ? c.line : fill,
-      ...(!disabled && {
-        cursor: "pointer",
-        onClick,
-        hover: tone === "plain" ? { background: c.hover } : { opacity: 0.85 },
-        pressed: { opacity: 0.7 },
-        focusVisible: { borderColor: c.accent },
-      }),
+      ...(disabled
+        ? { opacity: 0.45 }
+        : {
+            cursor: "pointer",
+            onClick,
+            hover: tone === "plain" ? { background: c.hover } : { opacity: 0.85 },
+            pressed: { opacity: 0.7 },
+            focusVisible: { borderColor: c.accent },
+            focusRingColor: c.accent,
+          }),
     },
     icon && Icon(icon, 15, ink),
     T(text, { textColor: ink, fontSize: 12.5, fontWeight: 550 }),
@@ -191,9 +213,16 @@ function createButton(replace: boolean): VNode {
 }
 
 export function clock(seconds: number): string {
-  return `${Math.floor(seconds / 60)
+  const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  return `${Math.floor(safe / 60)
     .toString()
-    .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+    .padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
+}
+
+export function trayClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  if (seconds < 60) return "<1m";
+  return `${Math.ceil(seconds / 60)}m`;
 }
 
 const STAGES: Partial<Record<Phase, [string, string]>> = {
@@ -207,7 +236,8 @@ const STAGES: Partial<Record<Phase, [string, string]>> = {
 function ttlRatio(): number {
   if (!m.session) return 0;
   const total = m.session.lifetime === "1h" ? 3600 : 600;
-  return Math.max(0, Math.min(1, m.remaining / total));
+  const ratio = m.remaining / total;
+  return Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
 }
 
 function ttlColor(ratio: number, c = mailTheme()): string {
@@ -257,6 +287,10 @@ function topHeader(): VNode {
         height: 30,
         center: true,
         radius: 6,
+        borderWidth: 1,
+        borderColor: "transparent",
+        focusVisible: { borderColor: c.accent },
+        focusRingColor: c.accent,
         label: more,
         tooltip: more,
         tw: target,
@@ -298,6 +332,10 @@ function address(): VNode {
       tooltip: copyLabel + " · " + email,
       height: 30,
       radius: 6,
+      borderWidth: 1,
+      borderColor: "transparent",
+      focusVisible: { borderColor: c.accent },
+      focusRingColor: c.accent,
       tw: "flex-row items-center gap-2 min-w-0 " + target,
       onClick: () => void copyText(email, m.lang),
     },
@@ -327,6 +365,7 @@ function messageRow(message: Message, selected: boolean): VNode {
       hover: { background: selected ? c.selected : c.hover },
       pressed: { background: c.selected },
       focusVisible: { background: c.wash, borderColor: c.accent },
+      focusRingColor: c.accent,
       borderWidth: 1,
       borderColor: "transparent",
       tw: "flex-row items-start gap-2 px-2 py-2.5 min-w-0 shrink-0 cursor-pointer",
@@ -464,6 +503,10 @@ function reader(item: Message | undefined, found: ReturnType<typeof m.latestCode
             "ButtonBase",
             {
               radius: 6,
+              borderWidth: 1,
+              borderColor: "transparent",
+              focusVisible: { borderColor: c.accent },
+              focusRingColor: c.accent,
               label: readLabel,
               tw: "self-start py-1.5 " + target,
               onClick: () => void m.readMessage(item.id),
@@ -570,7 +613,7 @@ function empty(): VNode {
         h("Box", {
           height: 4,
           radius: 2,
-          widthPercent: Math.max(0, Math.min(100, m.progress * 100)),
+          widthPercent: clampPercent(m.progress * 100),
           background: c.accent,
         }),
     ),
@@ -655,7 +698,11 @@ export function view(width = 600): VNode {
         "Box",
         { height: m.session ? 2 : 1, background: c.line, fillWidth: true, shrink: 0 },
         m.session &&
-          h("Box", { height: 2, widthPercent: ratio * 100, background: ttlColor(ratio) }),
+          h("Box", {
+            height: 2,
+            widthPercent: clampPercent(ratio * 100),
+            background: ttlColor(ratio),
+          }),
       ),
       m.phase === "save-error" &&
         h(
@@ -679,11 +726,22 @@ export function view(width = 600): VNode {
     ),
   );
 }
+
 export function notchView() {
+  if ($metrix.platform === "linux") return undefined;
   const session = m.session;
   const found = m.latestCode();
   if (!session) {
     return {
+      minimal: Icon("mail", 14, "#ffffff88"),
+      compact: {
+        leading: Icon("mail", 13, "#ffffff99"),
+        trailing: T(label("临时邮箱", "TempMail"), {
+          fontSize: 11.5,
+          fontWeight: 550,
+          textColor: "#ffffff99",
+        }),
+      },
       expanded: h(
         "Themed",
         {
@@ -695,9 +753,16 @@ export function notchView() {
         h(
           "Column",
           { tw: "flex-1 min-w-0 gap-0.5" },
-          T("TempMail.Best", { tw: "text-[13px] font-semibold text-[#ffffff] truncate" }),
+          T("TempMail.Best", {
+            fontSize: 13,
+            fontWeight: 600,
+            textColor: "#ffffff",
+            tw: "truncate",
+          }),
           T(label("当前没有活跃临时邮箱", "No active temporary inbox"), {
-            tw: "text-[11px] text-[#ffffff99] truncate",
+            fontSize: 11,
+            textColor: "#ffffff99",
+            tw: "truncate",
           }),
         ),
         actionButton(label("创建邮箱", "Create inbox"), () => void m.create(), {
@@ -716,19 +781,32 @@ export function notchView() {
 
   return {
     activity: { id: String(session.expiresAt), expiresAt: session.expiresAt },
+    minimal: found
+      ? Icon("key", 14, NOTCH_INK)
+      : Icon("mail", 14, m.unread ? NOTCH_INK : ratio < 0.3 ? accent : "#ffffff"),
     compact: {
       leading: h(
         "Row",
         { tw: "items-center gap-1.5" },
         Icon("mail", 13, accent),
-        T(countdown, { tw: "font-mono text-[11.5px] font-semibold tabular-nums text-[#ffffff]" }),
+        T(countdown, {
+          font: "monospace",
+          fontSize: 11.5,
+          fontWeight: 600,
+          fontFeatures: "tnum",
+          textColor: "#ffffff",
+        }),
       ),
       trailing: h(
         "Row",
         { tw: "items-center gap-1" },
         found ? Icon("key", 12, NOTCH_INK) : null,
         T(rightLabel, {
-          tw: `font-mono text-[11.5px] font-semibold tabular-nums ${found ? `text-[${NOTCH_INK}]` : "text-[#ffffffcc]"}`,
+          font: "monospace",
+          fontSize: 11.5,
+          fontWeight: 600,
+          fontFeatures: "tnum",
+          textColor: found ? NOTCH_INK : "#ffffffcc",
         }),
       ),
     },
@@ -744,18 +822,31 @@ export function notchView() {
           {
             label: label("复制邮箱地址", "Copy email address"),
             radius: 6,
-            tw: "flex-1 min-w-0 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
+            borderWidth: 1,
+            borderColor: "transparent",
+            focusVisible: { background: "#ffffff26", borderColor: notchTheme.accent },
+            focusRingColor: notchTheme.accent,
+            tw: "flex-1 min-w-0 items-start justify-start px-1.5 py-0.5 cursor-pointer hover:bg-[#ffffff14] active:bg-[#ffffff26] focus-visible:bg-[#ffffff26]",
             onClick: () => void copyText(session.email, m.lang),
           },
           h(
             "Column",
             { tw: "min-w-0 gap-0.5" },
             T(session.email, {
-              tw: "font-mono text-[12.5px] font-medium text-[#ffffff] truncate",
+              font: "monospace",
+              fontSize: 12.5,
+              fontWeight: 500,
+              textColor: "#ffffff",
+              tw: "truncate",
             }),
             T(
               `${label(`剩 ${countdown}`, `${countdown} left`)}${m.unread ? label(` · ${m.unread} 封未读`, ` · ${m.unread} unread`) : ""}`,
-              { tw: "text-[11px] tabular-nums text-[#ffffff99] truncate" },
+              {
+                fontSize: 11,
+                fontFeatures: "tnum",
+                textColor: "#ffffff99",
+                tw: "truncate",
+              },
             ),
           ),
         ),
@@ -763,6 +854,7 @@ export function notchView() {
           tooltip: label("刷新收件箱", "Refresh inbox"),
           disabled: m.loading || m.busy || m.phase === "save-error",
           color: "#ffffffcc",
+          notch: true,
         }),
       ),
       found && copyCode(found.code, sender(found.message), true),
