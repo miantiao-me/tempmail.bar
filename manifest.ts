@@ -4,8 +4,8 @@ import { brandIconUri } from "./src/theme.ts";
 const manifest: BarManifest = {
   id: "tempmail",
   title: "TempMail.Best",
-  version: "0.3.1",
-  minAppVersion: "0.4.7",
+  version: "0.3.2",
+  minAppVersion: "0.6.0",
   category: "utilities",
   icon: brandIconUri(),
   description: "Create a temporary inbox, read incoming mail, and copy verification codes.",

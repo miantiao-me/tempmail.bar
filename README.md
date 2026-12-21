@@ -20,7 +20,7 @@ Drag the address or the pinned verification code into another app. Marking a mes
 
 ## Install
 
-1. Requires **Metrix.Bar 0.4.7+**. Download [tempmail.bar](dist/tempmail.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
+1. Requires **Metrix.Bar 0.6.0+**. Download [tempmail.bar](dist/tempmail.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
 2. Open the TempMail.Best window, pick **10 minutes** or **1 hour**, and click **Create inbox**.
 
 ## Settings

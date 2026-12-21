@@ -20,7 +20,7 @@
 
 ## 安装
 
-1. 需要 **Metrix.Bar 0.4.7+**。下载 [tempmail.bar](dist/tempmail.bar?raw=1) 并导入 [Metrix.Bar](https://metrix.bar/)。
+1. 需要 **Metrix.Bar 0.6.0+**。下载 [tempmail.bar](dist/tempmail.bar?raw=1) 并导入 [Metrix.Bar](https://metrix.bar/)。
 2. 打开 TempMail.Best 窗口，选择 **10 分钟** 或 **1 小时**，点击 **创建邮箱** 即可使用。
 
 ## 设置项
