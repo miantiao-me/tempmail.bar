@@ -73,7 +73,10 @@ export function render(env: Env) {
             title: "",
             tooltip: "TempMail.Best",
           },
-    panel: view(env.viewport?.width),
+    panel: view(
+      env.viewport?.width,
+      env.viewport && env.viewport.height - (env.viewport.titleBar?.height ?? 0),
+    ),
     notch: notchView(),
   };
 }

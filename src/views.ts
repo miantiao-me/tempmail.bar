@@ -153,12 +153,14 @@ function actionButton(
     width,
     icon,
     notch = false,
+    autoFocus,
   }: {
     tone?: "plain" | "primary" | "danger";
     disabled?: boolean;
     width?: number;
     icon?: IconName;
     notch?: boolean;
+    autoFocus?: boolean;
   } = {},
 ): VNode {
   const c = notch ? notchTheme : mailTheme();
@@ -168,6 +170,7 @@ function actionButton(
     "ButtonBase",
     {
       label: text,
+      ...(autoFocus && { autoFocus }),
       disabled,
       height: 34,
       radius: 6,
@@ -244,7 +247,7 @@ function ttlColor(ratio: number, c = mailTheme()): string {
   return ratio < 0.15 ? c.danger : ratio < 0.3 ? c.warning : c.accent;
 }
 
-function topHeader(): VNode {
+function topHeader(narrow: boolean): VNode {
   const c = mailTheme();
   const stage = STAGES[m.phase];
   const status = stage ? label(...stage) : m.error;
@@ -254,7 +257,8 @@ function topHeader(): VNode {
     "Row",
     { height: 50, background: c.sidebar, tw: "items-center gap-2 px-4 shrink-0" },
     brandMark(21),
-    T("TempMail.Best", { textColor: c.ink, tw: "text-[13px] font-semibold shrink-0" }),
+    (!narrow || !m.session) &&
+      T("TempMail.Best", { textColor: c.ink, tw: "text-[13px] font-semibold shrink-0" }),
     status
       ? T(status, {
           tooltip: status,
@@ -391,7 +395,7 @@ function messageRow(message: Message, selected: boolean): VNode {
         }),
         T(ago(Date.parse(message.date), m.lang), {
           textColor: c.muted,
-          tw: "text-[10.5px] shrink-0 tabular-nums",
+          tw: "text-[11px] shrink-0 tabular-nums",
         }),
       ),
       T(subject(message), { textColor: c.muted, tw: "text-[12px] truncate" }),
@@ -529,7 +533,8 @@ function reader(item: Message | undefined, found: ReturnType<typeof m.latestCode
   );
 }
 
-function inbox(width: number): VNode {
+function inbox(width: number, short: boolean): VNode {
+  const stacked = width < 520;
   const c = mailTheme();
   const found = m.latestCode();
   const item =
@@ -537,13 +542,15 @@ function inbox(width: number): VNode {
     m.messages.find((entry) => entry.id === m.selectedId) ??
     found?.message ??
     m.messages[0];
-  return h(
-    "Row",
-    { tw: "flex-1 min-h-0 items-stretch" },
+  const content = h(
+    stacked ? "Column" : "Row",
+    stacked || short
+      ? { fillWidth: true, height: stacked ? 520 : 360 }
+      : { tw: "flex-1 min-h-0 items-stretch" },
     h(
       "Column",
       {
-        width: width < 540 ? 165 : width < 650 ? 190 : 220,
+        ...(stacked ? { height: 160, fillWidth: true } : { width: width < 650 ? 190 : 220 }),
         background: c.sidebar,
         tw: "min-h-0 shrink-0 pt-3",
       },
@@ -572,16 +579,23 @@ function inbox(width: number): VNode {
         ),
       ),
     ),
-    h("Box", { width: 1, background: c.line, tw: "shrink-0" }),
+    h("Box", {
+      ...(stacked ? { height: 1, fillWidth: true } : { width: 1 }),
+      background: c.line,
+      tw: "shrink-0",
+    }),
     reader(item, found),
   );
+  return stacked || short
+    ? h("Scroll", { grow: 1, minHeight: 0, fillWidth: true }, content)
+    : content;
 }
 
-function empty(): VNode {
+function empty(narrow: boolean): VNode {
   const c = mailTheme();
   return h(
     "Column",
-    { tw: "flex-1 min-h-0 items-center justify-center gap-5 px-8 pb-6" },
+    { tw: "flex-1 min-h-0 items-center justify-center gap-5 pb-6", paddingX: narrow ? 12 : 32 },
     h(
       "Column",
       { tw: "items-center justify-center gap-2.5" },
@@ -620,7 +634,7 @@ function empty(): VNode {
   );
 }
 
-function confirmation(): VNode {
+function confirmation(width: number): VNode {
   const c = mailTheme();
   const replace = m.confirm === "replace";
   const title = replace
@@ -646,7 +660,7 @@ function confirmation(): VNode {
         name: "panel",
         role: "alertDialog",
         label: title,
-        width: 336,
+        width: Math.min(336, width - 24),
         padding: 20,
         gap: 10,
         radius: 8,
@@ -666,7 +680,7 @@ function confirmation(): VNode {
         "Row",
         { tw: "pt-2 gap-2 items-center" },
         h("Spacer"),
-        actionButton(label("取消", "Cancel"), cancel),
+        actionButton(label("取消", "Cancel"), cancel, { autoFocus: true }),
         actionButton(
           replace ? label("换新邮箱", "Replace inbox") : label("删除邮箱", "Delete inbox"),
           () => void m.confirmAction(),
@@ -677,15 +691,17 @@ function confirmation(): VNode {
   );
 }
 
-export function view(width = 600): VNode {
+const preferredWidth = 720;
+
+export function view(width = preferredWidth, height = 520): VNode {
   const c = mailTheme();
   const ratio = ttlRatio();
   return h(
     "Themed",
     {
       theme: c.theme,
-      preferredWidth: 600,
-      preferredHeight: 470,
+      preferredWidth,
+      preferredHeight: 520,
 
       background: c.paper,
       tw: "size-full min-w-0 min-h-0",
@@ -693,7 +709,7 @@ export function view(width = 600): VNode {
     h(
       "Column",
       { safeArea: true, tw: "size-full min-w-0 min-h-0" },
-      topHeader(),
+      topHeader(width < 360),
       h(
         "Box",
         { height: m.session ? 2 : 1, background: c.line, fillWidth: true, shrink: 0 },
@@ -712,17 +728,17 @@ export function view(width = 600): VNode {
             icon: "refresh",
           }),
         ),
-      m.session ? inbox(width) : empty(),
+      m.session ? inbox(width, height < 460) : empty(width < 360),
       m.session && h("Box", { height: 1, background: c.line, fillWidth: true, shrink: 0 }),
       m.session &&
         h(
           "Row",
-          { height: 52, tw: "items-center gap-3 px-4 shrink-0" },
+          { height: 52, paddingX: width < 360 ? 10 : 16, tw: "items-center gap-2 shrink-0" },
           durations(),
           h("Spacer"),
           createButton(true),
         ),
-      m.session && !!m.confirm && confirmation(),
+      m.session && !!m.confirm && confirmation(width),
     ),
   );
 }
@@ -736,7 +752,7 @@ export function notchView() {
       minimal: Icon("mail", 14, "#ffffff88"),
       compact: {
         leading: Icon("mail", 13, "#ffffff99"),
-        trailing: T(label("临时邮箱", "TempMail"), {
+        trailing: T(label("邮箱", "Mail"), {
           fontSize: 11.5,
           fontWeight: 550,
           textColor: "#ffffff99",
@@ -749,22 +765,12 @@ export function notchView() {
           background: "transparent",
           tw: "flex-row items-center gap-3 px-4 py-3",
         },
-        brandMark(24),
-        h(
-          "Column",
-          { tw: "flex-1 min-w-0 gap-0.5" },
-          T("TempMail.Best", {
-            fontSize: 13,
-            fontWeight: 600,
-            textColor: "#ffffff",
-            tw: "truncate",
-          }),
-          T(label("当前没有活跃临时邮箱", "No active temporary inbox"), {
-            fontSize: 11,
-            textColor: "#ffffff99",
-            tw: "truncate",
-          }),
-        ),
+        Icon("mail", 20, NOTCH_INK),
+        T(label("暂无可用邮箱", "No active inbox"), {
+          fontSize: 13,
+          textColor: notchTheme.ink,
+          tw: "flex-1 min-w-0 truncate",
+        }),
         actionButton(label("创建邮箱", "Create inbox"), () => void m.create(), {
           tone: "primary",
           notch: true,
@@ -777,7 +783,7 @@ export function notchView() {
   const ratio = ttlRatio();
   const accent = ttlColor(ratio, notchTheme);
   const countdown = clock(m.remaining);
-  const rightLabel = found?.code ?? label(`${m.unread} 未读`, `${m.unread} new`);
+  const unread = m.unread > 99 ? "99+" : String(m.unread);
 
   return {
     activity: { id: String(session.expiresAt), expiresAt: session.expiresAt },
@@ -785,30 +791,14 @@ export function notchView() {
       ? Icon("key", 14, NOTCH_INK)
       : Icon("mail", 14, m.unread ? NOTCH_INK : ratio < 0.3 ? accent : "#ffffff"),
     compact: {
-      leading: h(
-        "Row",
-        { tw: "items-center gap-1.5" },
-        Icon("mail", 13, accent),
-        T(countdown, {
-          font: "monospace",
-          fontSize: 11.5,
-          fontWeight: 600,
-          fontFeatures: "tnum",
-          textColor: "#ffffff",
-        }),
-      ),
-      trailing: h(
-        "Row",
-        { tw: "items-center gap-1" },
-        found ? Icon("key", 12, NOTCH_INK) : null,
-        T(rightLabel, {
-          font: "monospace",
-          fontSize: 11.5,
-          fontWeight: 600,
-          fontFeatures: "tnum",
-          textColor: found ? NOTCH_INK : "#ffffffcc",
-        }),
-      ),
+      leading: found ? Icon("key", 14, NOTCH_INK) : Icon("mail", 14, accent),
+      trailing: T(m.unread ? unread : trayClock(m.remaining), {
+        font: "monospace",
+        fontSize: 11.5,
+        fontWeight: 600,
+        fontFeatures: "tnum",
+        textColor: found ? NOTCH_INK : notchTheme.ink,
+      }),
     },
     expanded: h(
       "Themed",

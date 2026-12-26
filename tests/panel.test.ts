@@ -189,6 +189,20 @@ test("previews a code without reading, supports light -> dark -> light roundtrip
   await app.scheduled(env);
   const panel = () => app.render(env).panel;
   const light1 = panel();
+  assert.equal(light1.props?.preferredWidth, 720);
+  assert.equal(light1.props?.preferredHeight, 520);
+  for (const [width, height] of [
+    [320, 480],
+    [560, 300],
+  ]) {
+    const small = app.render({
+      ...env,
+      viewport: { width, height, titleBar: { height: 36, left: 84, right: 0 } },
+    }).panel;
+    assert.ok(find(small, "Copy code 007321"));
+    assert.ok(find(small, "Newsletter"));
+    assert.ok(find(small, "New inbox"));
+  }
   assertUiContract(light1);
   assert.match(text(light1), /2 unread/);
   assert.ok(find(light1, "Read message"));
@@ -341,7 +355,8 @@ test("hides the notch on Linux and renders minimal, compact, and expanded states
   assert.equal(codeNotch.minimal.props?.textColor, "#a7beff");
   assert.ok(codeNotch.compact?.leading);
   assert.ok(codeNotch.compact?.trailing);
-  assert.match(text(codeNotch.compact.trailing), /654321/);
+  assert.ok(text(codeNotch.compact.trailing).length <= 4);
+  assert.match(text(codeNotch.expanded), /654321/);
   assertUiContract(codeNotch.expanded);
   // Ensure notch text nodes use font/textColor props instead of dynamic tw strings.
   for (const node of [...nodes(codeNotch.compact.leading), ...nodes(codeNotch.compact.trailing)]) {
